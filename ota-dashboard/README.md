@@ -68,6 +68,12 @@ Then open **Nodes**, tick the kiosks that should get it, pick the release and **
 
 Nodes need firmware **1.3.0 or newer** (device ID + heartbeat). Flash it once over USB; older kiosks are not listed and cannot be targeted.
 
-## Backend tester (`/backend-tester/index.html`)
+## Backend tester (tab)
 
-`public/backend-tester/` is a copy of `tools/backend-tester` (a page that signs and sends kiosk Machine API requests with the device secrets you type in; see that folder's README). On Vercel it reaches the API through the `/api/machine/v1/*` rewrite in `next.config.mjs`, because the API sends no CORS headers. It is not behind the admin login: it only works with real device secrets, which stay in the browser tab. After changing the tester, run `node scripts/sync-tester.mjs` and commit the copy.
+The **Backend tester** tab signs and sends kiosk Machine API requests (`/machine/v1`, spec 2026-11-21) with the outlet id, set code and device secrets you type in, and shows every request and response in a live console. It works before the ESP32 firmware has a client for that API, and also in demo mode (it does not use the admin API).
+
+- It uses a kiosk-styled "screen" with tabs: Link (identity, signing self-test, heartbeat), Menu (`GET /config`), Pay (`POST /payments`, QR, status poll), Commands (long-poll, ack), Events, PIN / FW.
+- The API sends no CORS headers, so the browser calls `/api/machine/v1/*` on this site and `next.config.mjs` rewrites it to `https://backend-nirmalah.web.id`. Change the destination there to test another backend.
+- Requests are signed in the browser (`lib/machine.ts`, HMAC-SHA256). Secrets live in the tab's memory only: not stored, not logged, gone on sign-out or reload. The relay only forwards what the browser sends, and the backend rejects anything unsigned.
+- Use a **test outlet**: "Create QRIS payment" creates a real payment request.
+- Signing check against the guide's two test vectors: `node scripts/check-signing.mjs` (the tab's "Self-test signing" button runs the same check).

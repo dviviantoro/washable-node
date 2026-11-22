@@ -9,14 +9,16 @@ import { ReleasesPanel } from "./ReleasesPanel";
 import { ActivityPanel } from "./ActivityPanel";
 import { StudioPanel } from "./StudioPanel";
 import { PreviewPanel } from "./PreviewPanel";
+import { BackendTesterPanel } from "./BackendTesterPanel";
 
-type Tab = "overview" | "nodes" | "releases" | "code" | "preview" | "activity";
+type Tab = "overview" | "nodes" | "releases" | "code" | "preview" | "backend" | "activity";
 const TABS: { id: Tab; label: string }[] = [
   { id: "overview", label: "Overview" },
   { id: "nodes", label: "Nodes" },
   { id: "releases", label: "Releases" },
   { id: "code", label: "Code & build" },
   { id: "preview", label: "Kiosk preview" },
+  { id: "backend", label: "Backend tester" },
   { id: "activity", label: "Activity" },
 ];
 const TAB_KEY = "washable-ota-tab";
@@ -30,15 +32,17 @@ export function Dashboard({ token, onLogout }: { token: string; onLogout: () => 
   const [activity, setActivity] = useState<NodeLog[]>([]);
   const [deploy, setDeploy] = useState<Release | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [testerSeen, setTesterSeen] = useState(false);   // the tester stays mounted after the first visit, so its secrets, loops and console survive tab changes
 
   const setTab = useCallback((t: Tab) => {
     setTabState(t);
+    if (t === "backend") setTesterSeen(true);
     try { window.localStorage.setItem(TAB_KEY, t); } catch { /* ignore */ }
   }, []);
   useEffect(() => {
     try {
       const t = window.localStorage.getItem(TAB_KEY) as Tab | null;
-      if (t && TABS.some((x) => x.id === t)) setTabState(t);
+      if (t && TABS.some((x) => x.id === t)) { setTabState(t); if (t === "backend") setTesterSeen(true); }
     } catch { /* ignore */ }
   }, []);
 
@@ -110,9 +114,10 @@ export function Dashboard({ token, onLogout }: { token: string; onLogout: () => 
           </button>
         ))}
       </nav>
-      <main className={`page ${tab === "code" ? "wide" : ""}`}>
-        {error && <p className="alert error" role="alert">{error}</p>}
-        {!status ? (
+      <main className={`page ${tab === "code" || tab === "backend" ? "wide" : ""}`}>
+        {error && tab !== "backend" && <p className="alert error" role="alert">{error}</p>}
+        {testerSeen && <div hidden={tab !== "backend"}><BackendTesterPanel /></div>}
+        {tab === "backend" ? null : !status ? (
           <p className="muted">Loading…</p>
         ) : (
           <>

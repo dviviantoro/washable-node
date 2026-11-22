@@ -43,7 +43,6 @@ export function LoginForm({ onLogin }: { onLogin: (token: string) => void }) {
           <button type="button" className="btn" onClick={() => onLogin(DEMO_TOKEN)}>Try the demo (sample data)</button>
           <p className="muted small">Explore every tab with made-up nodes, releases, a code editor and the interactive kiosk. Nothing is sent to a server.</p>
         </div>
-        <p className="muted small"><a href="/backend-tester/index.html">Backend tester</a>: try the kiosk Machine API with your own device secrets (separate from this admin login).</p>
         <p className="muted small">Server: {new URL(API_URL).host}</p>
       </form>
     </main>
