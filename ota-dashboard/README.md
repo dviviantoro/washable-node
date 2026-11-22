@@ -67,3 +67,7 @@ Either build it in the **Code & build** tab (set `FW_VERSION` in `version.h`, **
 Then open **Nodes**, tick the kiosks that should get it, pick the release and **Send to selected**. Each of them installs it on its own during the night window (01:00-05:00 WIB) when idle, and the node row turns to "installed" when its heartbeat reports the new version.
 
 Nodes need firmware **1.3.0 or newer** (device ID + heartbeat). Flash it once over USB; older kiosks are not listed and cannot be targeted.
+
+## Backend tester (`/backend-tester/index.html`)
+
+`public/backend-tester/` is a copy of `tools/backend-tester` (a page that signs and sends kiosk Machine API requests with the device secrets you type in; see that folder's README). On Vercel it reaches the API through the `/api/machine/v1/*` rewrite in `next.config.mjs`, because the API sends no CORS headers. It is not behind the admin login: it only works with real device secrets, which stay in the browser tab. After changing the tester, run `node scripts/sync-tester.mjs` and commit the copy.
