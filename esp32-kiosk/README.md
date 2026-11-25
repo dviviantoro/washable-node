@@ -1,4 +1,4 @@
-# washable - ESP32 kiosk firmware
+# Nirmala - ESP32 kiosk firmware
 
 > Part of the [washable monorepo](../README.md) (this folder = `esp32-kiosk/`; the relay controller is in [`../stm32-relay/`](../stm32-relay/)).
 
@@ -6,7 +6,7 @@ Touch-screen kiosk firmware for the **ESP32-3248S035** (3.5" 320x480 ST7796 disp
 Customers pick a wash or dry program, pay with **QRIS**, and watch an animated progress screen while the machine runs.
 Owners configure the kiosk from the touch screen or from a PC browser, and the firmware updates itself over the internet (OTA).
 
-The UI is in Indonesian and follows the "Washable" design (navy / teal / blue / orange / mint, Fredoka + Nunito fonts), in portrait.
+The UI is in Indonesian (English selectable) and follows the Nirmala design (navy `#0A2E3E`, aqua `#5CE0D4`, warm `#FFC857`, ok green `#3BDB7F`, Fredoka + Nunito fonts), in portrait. The first page is an animated opening (a drop falls, blooms into the logo, "nirmala" is written on, then the Cuci > Bayar > Beres steps loop; with no touch for 5 s it fades out and replays), and every page change is an aqua "flood" from the finger. Both live in `src/nirmala_ui.h`; the logo bitmaps and wordmark data in `src/brand.c` are generated from the logo by `python3 tools/brand/gen_brand.py` (do not edit by hand).
 
 ## The board
 
@@ -49,7 +49,7 @@ The same pages in English (the **EN** button on the first page):
 - **Animated UI on every page** (bubbles, waves, tumbling drum, heat, confetti), tuned to run smoothly (20-65 refreshes/s measured on the device).
 - **Admin settings** behind a 6-digit PIN: Wi-Fi, PIN, brightness, demo mode, device info, factory reset, restart.
 - **Settings rows** (each opens its own page): Wi-Fi, **Form web** (QR code and address), PIN, **Kesehatan STM32**, relay test, brightness, demo mode, factory reset, restart, **Info perangkat**.
-- **PC web form** (`http://washable-<id>.local`) for owner, owner ID, machine ID, API URL, API key and OTA URL.
+- **PC web form** (`http://nirmala-<id>.local`) for owner, owner ID, machine ID, API URL, API key and OTA URL.
 - **Automatic OTA updates** from GitHub Releases, with SHA-256 check and rollback.
 - **RGB status LED** (see colour code).
 - **Relay controller link** to an STM32 over serial JSON (8 relays: 4 wash, 4 dry), with an installer **Tes relay** page. See [Relay controller](#relay-controller-stm32).
@@ -104,7 +104,7 @@ flowchart LR
 - Tapping a busy machine's card (or its pill on the first page) opens its progress; a finished one opens "Cucian sudah bersih".
 - The LED stays yellow while any job runs. OTA installs are refused while a job runs.
 
-Pages switch with a backlight fade (no full-screen redraw), and each screen is built on entry and deleted on exit so only the visible page animates.
+Pages switch with the aqua flood (only the part of the screen that changes is redrawn; the new page is built while the water covers the screen), and each screen is built on entry and deleted on exit so only the visible page animates.
 
 ## RGB status LED colour code
 
@@ -132,7 +132,7 @@ change `LED_R_PIN`, `LED_G_PIN`, `LED_B_PIN`, `LED_ACTIVE_LOW` and `LED_LEVEL` (
 
 - **Settings**: tap the gear on the first page and enter the admin PIN. The default PIN is **`123456`** (exactly 6 digits). Change it right away.
 - **Wi-Fi**: scan, pick a network, type the password on the on-screen keyboard; "Lupakan" forgets the network.
-- **PC web form**: while an admin page is open the kiosk serves a form on your network. Settings shows the addresses (`http://washable-<id>.local` and the IP).
+- **PC web form**: while an admin page is open the kiosk serves a form on your network. Settings shows the addresses (`http://nirmala-<id>.local` and the IP).
   Login is user `admin` and the admin PIN as password; it locks for 60 s after 5 wrong logins. Fields: Pemilik, ID pemilik, ID mesin, Server API (URL), Kunci API (never shown again; empty keeps the stored key), URL manifest OTA.
   It is plain HTTP, so use it on a trusted network.
 - **Info perangkat** (a row in Settings) opens its own scrolling page with cards for owner and machine (owner, owner ID, machine ID, API URL and key), network (Wi-Fi, status and signal, IP, MAC, web form address), firmware (version, update status, **date and time of the last OTA update** in WIB, build time, running partition, OTA URL), the relay controller (link, last restart reason, frame counters, relay mask), the two cycles (remaining time) and the system (uptime, free RAM, demo mode, brightness). The API URL and key stay hidden until you tap "Tampilkan data sensitif" and enter the PIN (visible for 30 s).
@@ -189,7 +189,7 @@ pio device monitor             # serial log, 115200 baud
 
 | Function | Pins |
 |---|---|
-| Display (ST7796, SPI) | MOSI 13, MISO 12, SCLK 14, CS 15, DC 2, backlight 27 (PWM, used for page fades and brightness) |
+| Display (ST7796, SPI) | MOSI 13, MISO 12, SCLK 14, CS 15, DC 2, backlight 27 (PWM, used for brightness and the start-up fade) |
 | Touch (GT911, I2C 0x5D) | SDA 33, SCL 32, INT 21, RST 25 |
 | RGB LED | R 4, G 16, B 17 (active-low) |
 | Relay controller (STM32 serial link) | GPIO1 (TX0) -> STM32 PA3, GPIO3 (RX0) <- STM32 PA2, GND; 115200 8N1 (shared with the USB console, see below) |

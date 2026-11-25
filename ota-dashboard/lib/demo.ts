@@ -59,7 +59,7 @@ interface State {
 }
 let S: State | null = null;
 let loading: Promise<State> | null = null;
-const FILE_PATHS = ["esp32-kiosk/src/i18n.cpp", "esp32-kiosk/src/i18n.h", "esp32-kiosk/src/main.cpp", "esp32-kiosk/src/ota.cpp", "esp32-kiosk/src/ota.h", "esp32-kiosk/src/relay_link.cpp", "esp32-kiosk/src/relay_link.h", "esp32-kiosk/src/version.h", "shared/relay_proto/relay_proto.h"];
+const FILE_PATHS = ["esp32-kiosk/src/i18n.cpp", "esp32-kiosk/src/i18n.h", "esp32-kiosk/src/main.cpp", "esp32-kiosk/src/ota.cpp", "esp32-kiosk/src/ota.h", "esp32-kiosk/src/relay_link.cpp", "esp32-kiosk/src/relay_link.h", "esp32-kiosk/src/version.h", "esp32-kiosk/src/nirmala_ui.h", "esp32-kiosk/src/brand.h", "shared/relay_proto/relay_proto.h"];
 const VERSION_H = "esp32-kiosk/src/version.h";
 
 export function resetDemo(): void { S = null; loading = null; }

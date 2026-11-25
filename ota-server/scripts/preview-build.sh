@@ -39,7 +39,7 @@ compile_c() {   # compile one C file into the cache (skipped when cached)
 export -f compile_c; export FLAGS OBJ LVGL PROJ
 
 echo "== compiling LVGL and fonts (cached after the first run)"
-{ find "$LVGL/src" -name '*.c'; ls "$PROJ"/src/fonts/*.c; } | xargs -P "$JOBS" -I{} bash -c 'compile_c {}'
+{ find "$LVGL/src" -name '*.c'; ls "$PROJ"/src/fonts/*.c "$PROJ"/src/brand.c; } | xargs -P "$JOBS" -I{} bash -c 'compile_c {}'
 
 echo "== compiling the kiosk UI"
 em++ -std=c++17 $FLAGS -c "$WS/tools/sim/web_main.cpp" -o "$OUT/web_main.o"

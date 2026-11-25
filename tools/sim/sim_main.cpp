@@ -203,7 +203,36 @@ static int runBench(int secs) {
   return 0;
 }
 
+// ---- animation frames: `sim --home dir t1 t2 ...` (home page at those seconds after the opening starts), `sim --flood dir step_ms n` (the page transition)
+static void rawShot(const char *dir, const char *name) {
+  char p[256]; snprintf(p, sizeof p, "%s/%s.rgb", dir, name);
+  FILE *f = fopen(p, "wb"); fwrite(g_fb, 1, sizeof g_fb, f); fclose(f);
+}
+static int runFrames(int argc, char **argv) {
+  g_nvs["washable/owner"] = "Laundry Bersih Jaya"; g_nvs["washable/mid"] = "03"; g_nvs["washable/bright"] = "80";
+  if (getenv("SIM_LANG")) g_nvs["washable/lang"] = getenv("SIM_LANG");
+  if (getenv("SIM_THEME")) g_nvs["washable/theme"] = getenv("SIM_THEME");
+  setup(); settle(); step(500);
+  const char *dir = argv[2];
+  if (!strcmp(argv[1], "--home")) {
+    homeRestart(); uint32_t t0 = g_ms;
+    for (int i = 3; i < argc; i++) {
+      uint32_t want = (uint32_t)(atof(argv[i]) * 1000);
+      while (g_ms - t0 < want) step(5);
+      char n[32]; snprintf(n, sizeof n, "home-%s", argv[i]); rawShot(dir, n); printf("frame %s\n", n);
+    }
+  } else {
+    int stepMs = atoi(argv[3]), n = atoi(argv[4]);
+    lv_disp_trig_activity(NULL);
+    showScreen(SC_SERVICE);
+    for (int i = 0; i < n; i++) { step(stepMs); char nm[32]; snprintf(nm, sizeof nm, "flood-%03d", i); rawShot(dir, nm); }
+    printf("flood frames: %d, busy=%d screen=%d\n", n, (int)busy, (int)curScr);
+  }
+  return 0;
+}
+
 int main(int argc, char **argv) {
+  if (argc > 2 && (!strcmp(argv[1], "--home") || !strcmp(argv[1], "--flood"))) return runFrames(argc, argv);
   if (argc > 1 && !strcmp(argv[1], "--bench")) return runBench(argc > 2 ? atoi(argv[2]) : 2);
   if (argc > 1 && !strcmp(argv[1], "--test")) return runTests();
   const char *dir = argc > 1 ? argv[1] : ".";
@@ -217,7 +246,7 @@ int main(int argc, char **argv) {
   if (getenv("SIM_THEME")) g_nvs["washable/theme"] = getenv("SIM_THEME");
   setup();
   settle();
-  shot(dir, "idle", 1200);
+  shot(dir, "idle", 3600);                                        // the opening takes 3 s; the step loop is running
   evtMenu(NULL); shot(dir, "idle-menu", 300); evtMenu(NULL);        // dropdown open
   go(SC_ABOUT); shot(dir, "about", 500);
   go(SC_SERVICE);  shot(dir, "service");
@@ -234,7 +263,7 @@ int main(int argc, char **argv) {
   shot(dir, "done", 900);
   svc = 0; jobs[0].st = JS_RUN; jobs[0].opt = 1; jobs[0].startMs = g_ms - jobs[0].durMs * 60 / 100;
   jobStart(1, 0); jobs[1].startMs = g_ms - jobs[1].durMs * 20 / 100;
-  go(SC_IDLE); shot(dir, "idle-running", 1500);
+  go(SC_IDLE); shot(dir, "idle-running", 3800);
   go(SC_SERVICE); shot(dir, "service-busy", 1200);
   jobs[0].st = jobs[1].st = JS_FREE;
   go(SC_MASK); shot(dir, "member-ask");

@@ -147,7 +147,7 @@ EMSCRIPTEN_KEEPALIVE void sim_scene(int id) {
   jobs[0].st = jobs[1].st = JS_FREE; memberActive = false; mDigits[0] = 0;
   switch (id) {
     case 0: go(SC_IDLE); break;
-    case 1: go(SC_ABOUT); go(SC_IDLE); evtMenu(NULL); break;                       // the dropdown opens over the idle page
+    case 1: go(SC_ABOUT); go(SC_IDLE); step(3300); evtMenu(NULL); break;                       // the dropdown opens over the idle page
     case 2: go(SC_SERVICE); break;
     case 3: svc = 0; pick = 1; go(SC_CYCLE); break;
     case 4: svc = 1; pick = 1; go(SC_CYCLE); break;
@@ -184,6 +184,7 @@ EMSCRIPTEN_KEEPALIVE void sim_scene(int id) {
     default: break;
   }
   step(900);
+  if (id == 0 || id == 1 || id == 10) step(3200);      // the home page opening takes 3 s: show it with the step loop running
 }
 
 }  // extern "C"

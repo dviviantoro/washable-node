@@ -11,7 +11,7 @@ FLAGS="${SIM_OPT:--O1} -w -DLV_CONF_SKIP=1 -DLV_COLOR_DEPTH=16 -DLV_USE_QRCODE=1
  -DLV_FONT_MONTSERRAT_16=1 -DLV_FONT_MONTSERRAT_20=1 -DLV_FONT_MONTSERRAT_28=1 -DLV_FONT_MONTSERRAT_48=1 -DDEBUG_KEYS=0 \
  -I $SIM/stubs -I $LVGL -I $LVGL/src -I shared/relay_proto -I esp32-kiosk/src"
 mkdir -p "$OUT/obj"
-for f in $(find "$LVGL/src" -name '*.c') esp32-kiosk/src/fonts/*.c; do
+for f in $(find "$LVGL/src" -name '*.c') esp32-kiosk/src/fonts/*.c esp32-kiosk/src/brand.c; do
   o="$OUT/obj/$(echo "$f" | tr '/' '_').o"; [ -f "$o" ] || cc $FLAGS -c "$f" -o "$o" &
   while [ "$(jobs -r | wc -l)" -ge 8 ]; do sleep 0.05; done
 done; wait

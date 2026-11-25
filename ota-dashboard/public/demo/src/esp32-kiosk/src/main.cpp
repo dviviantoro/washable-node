@@ -1,13 +1,14 @@
 /*
- * washable - self-service laundry kiosk UI (ESP32-3248S035, 320x480 portrait, ST7796 + GT911 touch)
+ * Nirmala - self-service laundry kiosk UI (ESP32-3248S035, 320x480 portrait, ST7796 + GT911 touch)
  *
- * Flow (same as the "Washable" design):
+ * Flow:
  *   Idle -> Choose service (Cuci / Keringkan) -> Choose cycle -> Pay with QRIS (demo: simulated)
  *   -> Payment success -> Washing / Drying in progress -> Cycle done
  *
+ * Look: the Nirmala design (nirmala_ui.h): an animated first page and an aqua "flood" between pages.
  * Performance notes: screens are built on entry and deleted on exit (only the visible screen
- * animates), page changes are a backlight fade (no full-screen redraw), and all motion uses
- * small moving objects instead of large rotating/transparent ones.
+ * animates), the page transition only redraws the part of the screen that changes, and all motion
+ * uses small moving objects instead of large rotating/transparent ones.
  */
 
 #include <Arduino.h>
@@ -24,6 +25,7 @@
 #include "version.h"
 #include "ota.h"
 #include "relay_link.h"
+#include "brand.h"
 #include <lvgl.h>
 #include <TFT_eSPI.h>
 #include "i18n.h"
@@ -80,18 +82,19 @@ static const char QRIS_PAYLOAD[] =
 #define QR_SIZE             183      // 61 modules x 3 px
 
 // ============================== PALETTE ==============================
-#define C_NAVY    lv_color_hex(0x0B2545)
+#define C_NAVY    lv_color_hex(0x0A2E3E)                                                  // Nirmala "navy": page background
 static bool g_noStroke = false;                                // set while drawing the logo
 static bool g_light = false;                                  // light theme (cfg.theme)
-#define C_NAVY2   (g_light ? lv_color_hex(0xFFFFFF) : lv_color_hex(0x13315C))   // card
-#define C_NAVY3   (g_light ? lv_color_hex(0xCFDDED) : lv_color_hex(0x1B3F73))   // field / inactive
-#define C_TXT     (g_light ? lv_color_hex(0x0B2545) : lv_color_white())          // main text
-#define C_TEAL    lv_color_hex(0x00B4C5)
-#define C_BLUE    lv_color_hex(0x3FA9F5)
-#define C_ORANGE  lv_color_hex(0xFF9F43)
-#define C_MINT    lv_color_hex(0x2ECC71)
-#define C_LIGHT   (g_light ? lv_color_hex(0x35506F) : lv_color_hex(0xBFD3E6))
-#define C_MUTED   (g_light ? lv_color_hex(0x5E7893) : lv_color_hex(0x8DA9C4))
+#define C_NAVY2   (g_light ? lv_color_hex(0xFFFFFF) : lv_color_hex(0x0F4659))   // card ("deep")
+#define C_NAVY3   (g_light ? lv_color_hex(0xCDE7E6) : lv_color_hex(0x17697A))   // field / inactive ("mid")
+#define C_TXT     (g_light ? lv_color_hex(0x0A2E3E) : lv_color_white())          // main text
+#define C_TEAL    lv_color_hex(0x5CE0D4)                                                  // aqua: the Nirmala accent, also "wash"
+#define C_BLUE    lv_color_hex(0x5CE0D4)
+#define C_ORANGE  lv_color_hex(0xFFC857)                                                  // warm: "dry"
+#define C_MINT    lv_color_hex(0x3BDB7F)                                                  // ok
+#define C_RING    lv_color_hex(0x2A6272)                                                  // outline of circles and cards
+#define C_LIGHT   (g_light ? lv_color_hex(0x2F6A75) : lv_color_hex(0xB5D3DA))
+#define C_MUTED   (g_light ? lv_color_hex(0x5A8089) : lv_color_hex(0x8FB4BD))
 #define C_WHITE   lv_color_white()
 
 // ============================== DATA ==============================
@@ -114,6 +117,7 @@ static int pick = 1;         // selected option
 static Scr curScr = SC_IDLE;
 static uint32_t lastActMs = 0;
 static bool busy = false;     // a screen swap is in progress
+static Scr pendingScr = SC_IDLE;                     // the page a running transition is heading to
 
 static const Opt *curOpt() { return (svc ? DRY_OPTS : WASH_OPTS) + pick; }
 static lv_color_t accentCol() { return svc ? C_ORANGE : C_BLUE; }
@@ -610,10 +614,10 @@ static lv_obj_t *mkBox(lv_obj_t *p, int x, int y, int w, int h, lv_color_t c, in
     uint16_t f = c.full;
     if (f == C_NAVY2.full || f == C_NAVY3.full || f == lv_color_white().full) {
       lv_obj_set_style_outline_width(o, 2, 0);
-      lv_obj_set_style_outline_color(o, lv_color_hex(0x7E9BBE), 0);
+      lv_obj_set_style_outline_color(o, lv_color_hex(0x6FA3A8), 0);
     } else if (f == C_TEAL.full || f == C_BLUE.full || f == C_ORANGE.full || f == C_MINT.full) {
       lv_obj_set_style_outline_width(o, 2, 0);
-      lv_obj_set_style_outline_color(o, lv_color_hex(0x0B2545), 0);
+      lv_obj_set_style_outline_color(o, lv_color_hex(0x0A2E3E), 0);
       lv_obj_set_style_outline_opa(o, LV_OPA_40, 0);
     }
   }
@@ -633,7 +637,11 @@ static lv_obj_t *mkLbl(lv_obj_t *p, const char *txt, const lv_font_t *f, lv_colo
   lv_obj_t *l = lv_label_create(p);
   lv_label_set_text(l, txt);
   lv_obj_set_style_text_font(l, f, 0);
-  if (g_light && c.full == lv_color_white().full) c = C_TXT;     // white text becomes dark ink on the light theme
+  if (g_light) {                                                  // light theme: white text becomes dark ink, aqua / warm text gets a darker, readable shade
+    if (c.full == lv_color_white().full) c = C_TXT;
+    else if (c.full == C_TEAL.full) c = lv_color_hex(0x0B7C86);
+    else if (c.full == C_ORANGE.full) c = lv_color_hex(0xA86F00);
+  }
   lv_obj_set_style_text_color(l, c, 0);
   return l;
 }
@@ -652,7 +660,7 @@ static lv_obj_t *mkScreen(lv_color_t bg) {
   lv_obj_t *s = lv_obj_create(NULL);
   lv_obj_remove_style_all(s);
   lv_obj_set_size(s, SCREEN_W, SCREEN_H);
-  if (g_light) bg = bg.full == lv_color_hex(0x0B2545).full ? lv_color_hex(0xE6EFF8) : lv_color_hex(0xD9EAF6);
+  if (g_light) bg = bg.full == lv_color_hex(0x0A2E3E).full ? lv_color_hex(0xE4F5F4) : lv_color_hex(0xD3EEEC);
   lv_obj_set_style_bg_color(s, bg, 0);
   lv_obj_set_style_bg_opa(s, LV_OPA_COVER, 0);
   lv_obj_clear_flag(s, LV_OBJ_FLAG_SCROLLABLE);
@@ -721,7 +729,7 @@ static void addBubbles(lv_obj_t *parent, int n, lv_color_t col, int xmin, int xm
     lv_obj_t *o = mkBox(parent, 0, ybot, b->sz, b->sz, C_WHITE, LV_RADIUS_CIRCLE);
     lv_obj_set_style_outline_width(o, 0, 0);
     lv_obj_set_style_bg_opa(o, LV_OPA_10, 0);
-    lv_obj_set_style_border_color(o, g_light ? lv_color_hex(0x2B8FB0) : col, 0);
+    lv_obj_set_style_border_color(o, g_light ? lv_color_hex(0x2B9FA6) : col, 0);
     lv_obj_set_style_border_width(o, 2, 0);
     lv_obj_set_style_border_opa(o, LV_OPA_TRANSP, 0);
     lv_obj_set_user_data(o, b);
@@ -782,49 +790,20 @@ static lv_obj_t *mkWave(lv_obj_t *p, int x, int baseY, int w, int bottomY, lv_co
   return crest;
 }
 
-// ---------- logo: porthole + wave + W
-static lv_point_t logoPts[2][6][5];
-static int nLogo = 0;
-
-static lv_obj_t *mkLogo(lv_obj_t *p, int x, int y, int s, bool animated) {
-  g_noStroke = true;
-  float k = s / 110.0f;
-  int bw = (int)(10 * k + 0.5f);
-  if (bw < 2) bw = 2;
-  lv_obj_t *o = mkBox(p, x, y, s, s, C_NAVY, LV_RADIUS_CIRCLE);
-  lv_obj_set_style_border_width(o, bw, 0);
-  lv_obj_set_style_border_color(o, C_TEAL, 0);
-  lv_obj_set_style_clip_corner(o, true, 0);
-  int in = s - 2 * bw;
-  int wy = (int)(55 * k);
-  if (animated) {
-    mkWave(o, 0, wy, in, in, C_BLUE, (int)(34 * k), (int)(5 * k) + 1, 2400);
-  } else {
-    mkBox(o, 0, wy, in, in - wy, C_BLUE, 0);
-    int d = (int)(34 * k);
-    for (int i = 0; i < 4; i++) mkBox(o, i * (d * 2 / 3) - d / 4, wy - d / 2 + (i & 1 ? 2 : -2), d, d, C_BLUE, LV_RADIUS_CIRCLE);
-  }
-  static const int W[5][2] = { {34, 36}, {47, 76}, {60, 50}, {73, 76}, {86, 36} };
-  lv_point_t *pts = logoPts[pool][nLogo++ % 6];
-  for (int i = 0; i < 5; i++) {
-    pts[i].x = (lv_coord_t)((W[i][0] - 15) * k);
-    pts[i].y = (lv_coord_t)((W[i][1] - 15) * k);
-  }
-  lv_obj_t *ln = lv_line_create(o);
-  lv_line_set_points(ln, pts, 5);
-  lv_obj_set_style_line_width(ln, (int)(9 * k) + 1, 0);
-  lv_obj_set_style_line_color(ln, C_WHITE, 0);
-  lv_obj_set_style_line_rounded(ln, true, 0);
-  noClick(ln);
-  g_noStroke = false;
+// ---------- Nirmala brand: the drop-with-bloom mark and the "nirmala" wordmark (8-bit alpha images from tools/brand/gen_brand.py, recoloured)
+static lv_obj_t *mkImg(lv_obj_t *p, const lv_img_dsc_t *d, int x, int y, lv_color_t col) {
+  lv_obj_t *o = lv_img_create(p);
+  lv_img_set_src(o, d);
+  lv_obj_set_pos(o, x, y);
+  lv_obj_set_style_img_recolor(o, col, 0);
+  lv_obj_set_style_img_recolor_opa(o, LV_OPA_COVER, 0);
+  noClick(o);
   return o;
 }
-
-static lv_obj_t *mkWordmark(lv_obj_t *p, int x, int y, const lv_font_t *f) {
-  lv_obj_t *l = mkLbl(p, "wash#00B4C5 able#", f, C_WHITE);
-  lv_label_set_recolor(l, true);
-  lv_obj_set_pos(l, x, y);
-  return l;
+// header logo: mark + wordmark, left edge x, vertically centred in a 44 px bar
+static void mkBrand(lv_obj_t *p, int x, int y = 8) {
+  mkImg(p, &brand_mark_s, x, y + 6, g_light ? lv_color_hex(0x17697A) : C_TEAL);
+  mkImg(p, &brand_word_s, x + 29, y + 11, C_TXT);
 }
 
 // ---------- washing-machine drum (glass porthole with tumbling clothes)
@@ -869,8 +848,8 @@ static void addClothes(lv_obj_t *glass, int g, const uint32_t cloth[4], uint32_t
   animStart(glass, tumbleCb, 0, 1000, period, 0, true);
 }
 
-static const uint32_t CLOTH_WASH[4] = { 0xFF9F43, 0x0B2545, 0x00B4C5, 0xFFFFFF };
-static const uint32_t CLOTH_DRY[4]  = { 0x3FA9F5, 0x0B2545, 0xFF9F43, 0x00B4C5 };
+static const uint32_t CLOTH_WASH[4] = { 0xFFC857, 0x0A2E3E, 0x5CE0D4, 0xFFFFFF };
+static const uint32_t CLOTH_DRY[4]  = { 0x5CE0D4, 0x0A2E3E, 0xFFC857, 0x5CE0D4 };
 
 // rising foam / heat / spark helpers (all small objects)
 static void foamCb(void *var, int32_t v) {
@@ -937,6 +916,7 @@ static lv_obj_t *mkArc(lv_obj_t *p, int x, int y, int size, int width, lv_color_
 
 // ============================== NAVIGATION ==============================
 static void showScreen(Scr id);
+static void swapNow(Scr id, bool first);
 static void evtTheme(lv_event_t *e);
 
 static void evtGo(lv_event_t *e) { showScreen((Scr)(intptr_t)lv_event_get_user_data(e)); }
@@ -950,8 +930,7 @@ static lv_obj_t *mkHeader(lv_obj_t *scr, Scr backTo, const char *right) {
     lv_obj_center(l);
     x = 64;
   }
-  mkLogo(scr, x, 12, 30, false);
-  mkWordmark(scr, x + 36, 11, &f_fredoka_20);
+  mkBrand(scr, x);
   if (right) {
     lv_obj_t *r = mkLbl(scr, right, &f_nunito_14, C_LIGHT);
     lv_obj_align(r, LV_ALIGN_TOP_RIGHT, -12, 17);
@@ -1016,17 +995,17 @@ static void coinCb(void *var, int32_t w) {          // coin "flips" by squeezing
 static lv_obj_t *mkCoin(lv_obj_t *p, int x, int y, int size) {
   lv_obj_t *c = mkBox(p, x, y, size, size, C_ORANGE, LV_RADIUS_CIRCLE);
   int f = size * 70 / 100;
-  lv_obj_t *face = mkBox(c, (size - f) / 2, (size - f) / 2, f, f, lv_color_hex(0xFFC98A), LV_RADIUS_CIRCLE);
+  lv_obj_t *face = mkBox(c, (size - f) / 2, (size - f) / 2, f, f, lv_color_hex(0xFFE08F), LV_RADIUS_CIRCLE);
   lv_obj_set_style_border_width(face, 2, 0);
   lv_obj_set_style_border_color(face, C_NAVY, 0);
   lv_obj_set_user_data(face, (void *)(intptr_t)(size / 2));
-  lv_obj_t *l = mkLbl(face, "W", &f_fredoka_20, C_NAVY);
+  lv_obj_t *l = mkLbl(face, "N", &f_fredoka_20, C_NAVY);
   lv_obj_center(l);
   animStart(face, coinCb, f, 4, 1500, 0, true, 1500);
   return c;
 }
 
-// ---------------------------------------- Ask: "Kamu member Washable?"
+// ---------------------------------------- Ask: "Kamu member Nirmala?"
 static void evtAskYes(lv_event_t *) { memberBack = SC_MASK; showScreen(SC_PHONE); }
 static void evtAskNo(lv_event_t *)  { showScreen(SC_CYCLE); }
 static void riseCb(void *var, int32_t v) {
@@ -1037,9 +1016,9 @@ static void riseCb(void *var, int32_t v) {
 
 static lv_obj_t *buildMask() {
   lv_obj_t *s = mkScreen(C_NAVY);
-  addBubbles(s, 5, lv_color_hex(0x7FD8E2), 5, 290, 480, 470, 6000, 10000, 10, 24);
+  addBubbles(s, 5, lv_color_hex(0x5CE0D4), 5, 290, 480, 470, 6000, 10000, 10, 24);
   mkHeader(s, SC_SERVICE, machineName);
-  mkLblC(s, "Kamu member\nWashable?", &f_fredoka_28, C_WHITE, 56);                         // 56..126
+  mkLblC(s, "Kamu member\nNirmala?", &f_fredoka_28, C_WHITE, 56);                         // 56..126
   mkLblC(s, "Member dapat poin, kupon,\ndan voucher", &f_nunito_14, C_LIGHT, 128, 280);    // 128..168
 
   lv_obj_t *a = mkClickBox(s, 15, 176, 290, 120, C_TEAL, 26, evtAskYes, NULL);            // 176..296
@@ -1054,7 +1033,7 @@ static lv_obj_t *buildMask() {
   lv_obj_t *lg = mkBox(card, 10, 30, 20, 20, C_NAVY, LV_RADIUS_CIRCLE);
   (void)lg;
   mkBox(card, 38, 32, 36, 6, C_BLUE, 3);
-  mkBox(card, 38, 43, 24, 6, lv_color_hex(0xC9D6E3), 3);
+  mkBox(card, 38, 43, 24, 6, lv_color_hex(0xCFE3E6), 3);
   lv_obj_t *nm = mkLbl(a, "Ya, saya member", &f_fredoka_20, C_NAVY);
   lv_obj_set_pos(nm, 112, 30);
   lv_obj_t *sb = mkLbl(a, "Masuk pakai nomor\nWhatsApp", &f_nunito_14, C_NAVY);
@@ -1120,7 +1099,7 @@ static void rippleSmallCb(void *var, int32_t v) {
 
 static lv_obj_t *buildPhone() {
   lv_obj_t *s = mkScreen(C_NAVY);
-  addBubbles(s, 4, lv_color_hex(0x7FD8E2), 5, 290, 480, 470, 6000, 10000, 10, 22);
+  addBubbles(s, 4, lv_color_hex(0x5CE0D4), 5, 290, 480, 470, 6000, 10000, 10, 22);
   mkHeader(s, memberBack, NULL);
   lv_obj_t *mock = mkPill(s, "Demo: masuk", 196, 9, 112, 32, C_NAVY, C_LIGHT, &f_nunito_14, evtMockMember, NULL);   // mock member login
   lv_obj_set_style_border_width(mock, 2, 0);
@@ -1138,7 +1117,7 @@ static lv_obj_t *buildPhone() {
   mkBox(fld, 64, 12, 2, 30, C_NAVY3, 1);
   mPhoneVal = mkLbl(fld, "", &f_fredoka_28, C_WHITE);
   lv_obj_set_pos(mPhoneVal, 74, 8);
-  mPhonePH = mkLbl(fld, "812 3456 7890", &f_fredoka_28, lv_color_hex(0x6F8CAB));
+  mPhonePH = mkLbl(fld, "812 3456 7890", &f_fredoka_28, lv_color_hex(0x7FA3AC));
   lv_obj_set_pos(mPhonePH, 74, 8);
   mCaret = mkBox(fld, 74, 10, 3, 32, C_TEAL, 1);
   animStart(mCaret, bgOpaCb, 255, 0, 500, 0, true, 500);
@@ -1191,17 +1170,16 @@ static void checkFoundApply() {
 
 static lv_obj_t *buildCheck() {
   lv_obj_t *s = mkScreen(C_NAVY);
-  addBubbles(s, 4, lv_color_hex(0x7FD8E2), 5, 290, 480, 470, 6000, 10000, 10, 22);
+  addBubbles(s, 4, lv_color_hex(0x5CE0D4), 5, 290, 480, 470, 6000, 10000, 10, 22);
   mkHeader(s, SC_PHONE, "Member");
 
   lv_obj_t *card = mkBox(s, 15, 60, 290, 170, C_TEAL, 24);                                 // 60..230
   lv_obj_set_style_clip_corner(card, true, 0);
-  mkLogo(card, 14, 12, 30, false);
-  lv_obj_t *wm = mkLbl(card, "washable", &f_fredoka_20, C_NAVY);
-  lv_obj_set_pos(wm, 52, 11);
+  mkImg(card, &brand_mark_s, 14, 14, C_NAVY);                                              // brand on the aqua card: navy ink
+  mkImg(card, &brand_word_s, 43, 20, C_NAVY);
   for (int i = 0; i < 2; i++) {                                                            // skeleton lines with shimmer
     int w = i ? 140 : 200, h = i ? 18 : 26;
-    chkSk[i] = mkBox(card, 16, 62 + i * 36, w, h, lv_color_hex(0x0A8FA0), 9);
+    chkSk[i] = mkBox(card, 16, 62 + i * 36, w, h, lv_color_hex(0x17697A), 9);
     lv_obj_set_style_clip_corner(chkSk[i], true, 0);
     lv_obj_t *sh = mkBox(chkSk[i], -50, 0, 50, h, C_WHITE, 0);
     lv_obj_set_style_bg_opa(sh, LV_OPA_50, 0);
@@ -1301,7 +1279,7 @@ static void dotHopCb(void *var, int32_t v) {
 
 static lv_obj_t *buildOtp() {
   lv_obj_t *s = mkScreen(C_NAVY);
-  addBubbles(s, 3, lv_color_hex(0x7FD8E2), 5, 290, 480, 470, 6000, 10000, 10, 22);
+  addBubbles(s, 3, lv_color_hex(0x5CE0D4), 5, 290, 480, 470, 6000, 10000, 10, 22);
   mkHeader(s, SC_PHONE, "Member");
   lv_obj_t *t = mkLbl(s, "Masukkan kode", &f_fredoka_28, C_WHITE);                          // 54..89
   lv_obj_set_pos(t, 16, 54);
@@ -1346,14 +1324,14 @@ static lv_obj_t *buildOtp() {
 // ---------------------------------------- Member home (points, coupons, vouchers)
 struct MItem { const char *value, *title, *note; uint32_t col; int cost; };
 static const MItem KUPON[3] = {
-  { "3rb",    "Diskon Rp 3.000",   "Cuci · 30 Nov",      0x3FA9F5, 0 },
-  { "Gratis", "Kering 10 menit",   "Kering · 15 Des", 0xFF9F43, 0 },
-  { "10%",    "Diskon 10%",        "Semua · 30 Nov",     0x00B4C5, 0 },
+  { "3rb",    "Diskon Rp 3.000",   "Cuci · 30 Nov",      0x5CE0D4, 0 },
+  { "Gratis", "Kering 10 menit",   "Kering · 15 Des", 0xFFC857, 0 },
+  { "10%",    "Diskon 10%",        "Semua · 30 Nov",     0x5CE0D4, 0 },
 };
 static const MItem TUKAR[3] = {
-  { "5rb",    "Voucher Rp 5.000",  "300 poin",  0x3FA9F5, 300 },
-  { "Gratis", "Cuci Hemat gratis", "600 poin",  0x2ECC71, 600 },
-  { "10rb",   "Voucher Rp 10.000", "900 poin",  0xFF9F43, 900 },
+  { "5rb",    "Voucher Rp 5.000",  "300 poin",  0x5CE0D4, 300 },
+  { "Gratis", "Cuci Hemat gratis", "600 poin",  0x3BDB7F, 600 },
+  { "10rb",   "Voucher Rp 10.000", "900 poin",  0xFFC857, 900 },
 };
 static lv_obj_t *mhPts, *mhBar, *mhGold, *mhTabK, *mhTabT, *mhTabKL, *mhTabTL;
 static lv_obj_t *mhStub[3], *mhStubL[3], *mhTitle[3], *mhNote[3], *mhBtn[3], *mhBtnL[3];
@@ -1412,9 +1390,8 @@ static void evtMemberNext(lv_event_t *) { showScreen(SC_CYCLE); }
 
 static lv_obj_t *buildMemberHome() {
   lv_obj_t *s = mkScreen(C_NAVY);
-  addBubbles(s, 3, lv_color_hex(0x7FD8E2), 5, 290, 480, 470, 6000, 10000, 10, 22);
-  mkLogo(s, 16, 12, 30, false);
-  mkWordmark(s, 52, 11, &f_fredoka_20);
+  addBubbles(s, 3, lv_color_hex(0x5CE0D4), 5, 290, 480, 470, 6000, 10000, 10, 22);
+  mkBrand(s, 16);
   mkPill(s, "Keluar", 236, 8, 72, 34, C_NAVY3, C_TXT, &f_nunito_14, evtMemberExit, NULL);
 
   lv_obj_t *card = mkBox(s, 15, 52, 290, 138, C_NAVY2, 24);                                   // 52..190
@@ -1423,7 +1400,7 @@ static lv_obj_t *buildMemberHome() {
   lv_obj_set_pos(hi, 88, 8);
   mhPts = mkLbl(card, "", &f_fredoka_36, C_WHITE);
   lv_obj_set_pos(mhPts, 88, 24);
-  lv_obj_t *chip = mkBox(card, 88, 74, 118, 24, lv_color_hex(0xC9D6E3), 12);
+  lv_obj_t *chip = mkBox(card, 88, 74, 118, 24, lv_color_hex(0xCFE3E6), 12);
   lv_obj_t *cl = mkLbl(chip, MEMBER_TIER, &f_nunito_14, C_NAVY);
   lv_obj_center(cl);
   mhBar = lv_bar_create(card);
@@ -1469,10 +1446,10 @@ static lv_obj_t *buildMemberHome() {
 }
 
 // ============================== SCREEN: IDLE ==============================
-static lv_obj_t *idleWifi = NULL;
+#include "nirmala_ui.h"
 static void wifiIconUpdate() {
-  if (idleWifi && curScr == SC_IDLE)
-    lv_obj_set_style_bg_color(idleWifi, WiFi.status() == WL_CONNECTED ? C_MINT : C_ORANGE, 0);
+  bool on = WiFi.status() == WL_CONNECTED;
+  if (curScr == SC_IDLE && on != homeOnline) { homeOnline = on; homeInvalidate(0, 60); }
 }
 
 static lv_obj_t *idleJob[2], *idleJobL[2];
@@ -1502,6 +1479,7 @@ static void evtLang(lv_event_t *e) {
   showScreen(SC_IDLE);                       // rebuild the page in the new language
 }
 static void idleJobsUpdate(uint32_t now) {
+  homeChips = jobs[0].st != JS_FREE || jobs[1].st != JS_FREE;
   for (int k = 0; k < 2; k++) {
     if (jobs[k].st == JS_FREE) { lv_obj_add_flag(idleJob[k], LV_OBJ_FLAG_HIDDEN); continue; }
     char t[32];
@@ -1519,43 +1497,13 @@ static void evtIdleJob(lv_event_t *e) {
 }
 
 static lv_obj_t *buildIdle() {
-  lv_obj_t *s = mkScreen(lv_color_hex(0x0F2B50));
-  addBubbles(s, 9, lv_color_hex(0x7FD8E2), 5, 290, 440, 420, 5500, 9500, 10, 30);   // behind the content
-  mkLogo(s, 16, 12, 30, false);
-  mkWordmark(s, 52, 11, &f_fredoka_20);
-  lv_obj_t *gear = mkClickBox(s, 272, 9, 36, 36, C_NAVY3, 18, evtMenu, NULL);          // opens the menu: theme, language, information, settings
-  lv_obj_set_style_bg_color(gear, C_NAVY2, LV_STATE_PRESSED);
-  lv_obj_t *gl = mkLbl(gear, LV_SYMBOL_SETTINGS, &lv_font_montserrat_16, C_LIGHT);
-  lv_obj_center(gl);
-  idleWifi = mkBox(gear, 27, 2, 9, 9, WiFi.status() == WL_CONNECTED ? C_MINT : C_ORANGE, LV_RADIUS_CIRCLE);   // Wi-Fi state dot
-
-  mkLogo(s, 98, 54, 124, true);                                                       // 54..178
-  mkLblC(s, "Cucian kotor?\nGampang.", &f_fredoka_28, C_WHITE, 186);                   // 186..256
-  mkLblC(s, "Cuci atau keringkan sendiri,\nbayar pakai QRIS.", &f_nunito_16, C_LIGHT, 262);   // 262..308
-
-  lv_obj_t *cta = mkClickBox(s, 35, 316, 250, 54, C_TEAL, 27, evtGo, (void *)(intptr_t)SC_SERVICE);   // 316..370: only this button continues
-  lv_obj_set_style_bg_opa(cta, LV_OPA_80, LV_STATE_PRESSED);
-  lv_obj_t *cl = mkLbl(cta, "Sentuh untuk mulai", &f_fredoka_20, C_NAVY);
-  lv_obj_align(cl, LV_ALIGN_LEFT_MID, 22, 0);
-  lv_obj_t *ar = mkLbl(cta, LV_SYMBOL_RIGHT, &lv_font_montserrat_20, C_NAVY);
-  lv_obj_align(ar, LV_ALIGN_RIGHT_MID, -20, 0);
-  animStart(ar, transXCb, 0, 8, 500, 0, true, 500);
-
-  if (cfg.owner[0]) {                                                                  // 382..402
-    char ow[64];
-    snprintf(ow, sizeof ow, "Dikelola oleh %s", cfg.owner);
-    lv_obj_t *o = mkLblC(s, ow, &f_nunito_14, C_MUTED, 382);
-    lv_label_set_long_mode(o, LV_LABEL_LONG_DOT);
-    lv_obj_set_height(o, 20);
-  }
-
-  // waves: crest tops are at y >= 410, below the button and the owner line
-  mkWave(s, 0, 440, SCREEN_W, SCREEN_H, lv_color_hex(0x0C5F81), 48, 6, 5200);
-  mkWave(s, 0, 456, SCREEN_W, SCREEN_H, lv_color_hex(0x2B73B0), 48, 6, 3400);
-
-  addBubbles(s, 8, lv_color_hex(0x7FD8E2), 5, 290, 478, 66, 3000, 5500, 8, 22);    // small ones close to the surface
-  for (int k = 0; k < 2; k++) {                                                        // running machines: 414..446
-    idleJob[k] = mkClickBox(s, 12 + k * 150, 414, 146, 32, k ? C_ORANGE : C_BLUE, 16, evtIdleJob, (void *)(intptr_t)k);
+  lv_obj_t *s = mkScreen(C_NAVY);
+  mkHome(s);                                                                         // the whole opening is drawn by one object (nirmala_ui.h)
+  homeOnline = WiFi.status() == WL_CONNECTED;
+  lv_obj_t *gear = mkClickBox(s, 262, 0, 58, 56, C_NAVY, 0, evtMenu, NULL);             // opens the menu: theme, language, information, settings
+  lv_obj_set_style_bg_opa(gear, LV_OPA_TRANSP, 0);
+  for (int k = 0; k < 2; k++) {                                                        // running machines: 404..434
+    idleJob[k] = mkClickBox(s, 12 + k * 150, 404, 146, 30, k ? C_ORANGE : C_BLUE, 15, evtIdleJob, (void *)(intptr_t)k);
     idleJobL[k] = mkLbl(idleJob[k], "", &f_nunito_14, C_NAVY);
   }
   idleJobsUpdate(millis());
@@ -1627,7 +1575,7 @@ static void evtService(lv_event_t *e) {
 
 static lv_obj_t *buildService() {
   lv_obj_t *s = mkScreen(C_NAVY);
-  addBubbles(s, 6, lv_color_hex(0x7FD8E2), 5, 290, 480, 470, 6000, 10000, 10, 26);
+  addBubbles(s, 6, lv_color_hex(0x5CE0D4), 5, 290, 480, 470, 6000, 10000, 10, 26);
   mkHeader(s, SC_IDLE, machineName);
   mkLblC(s, "Mau diapakan\nhari ini?", &f_fredoka_28, C_WHITE, 62);
 
@@ -1637,7 +1585,7 @@ static lv_obj_t *buildService() {
     lv_obj_t *card = mkClickBox(s, 15, y, 290, 150, col, 28, evtService, (void *)(intptr_t)i);
     lv_obj_set_style_bg_opa(card, LV_OPA_80, LV_STATE_PRESSED);
     int g = 96;
-    lv_obj_t *glass = mkDrum(card, 14, 36, g + 8, 4, C_NAVY, i ? lv_color_hex(0xFFF1DE) : lv_color_hex(0xE6F4FE), NULL, 0);
+    lv_obj_t *glass = mkDrum(card, 14, 36, g + 8, 4, C_NAVY, i ? lv_color_hex(0xFFF4D6) : lv_color_hex(0xE3FAF7), NULL, 0);
     if (!i) mkWave(glass, 0, g * 56 / 100, g, g, C_BLUE, 26, 5, 1800);
     addClothes(glass, g, i ? CLOTH_DRY : CLOTH_WASH, i ? 4200 : 5200);
     if (i) {
@@ -1687,7 +1635,7 @@ static void refreshCycle() {
   char t[8];
   snprintf(t, sizeof t, "%u°", o[pick].temp);
   lv_label_set_text(cycTemp, t);
-  lv_obj_set_style_text_color(cycTemp, ac, 0);
+  lv_obj_set_style_text_color(cycTemp, g_light ? (svc ? lv_color_hex(0xA86F00) : lv_color_hex(0x0B7C86)) : ac, 0);   // readable on the white light-theme card
   lv_label_set_text(cycTotal, o[pick].price);
   lv_obj_align(cycTotal, LV_ALIGN_TOP_RIGHT, -16, 26);
   lv_obj_set_style_bg_color(cycMerc, ac, 0);
@@ -1716,7 +1664,7 @@ static void evtMode(lv_event_t *e) { svc = (int)(intptr_t)lv_event_get_user_data
 
 static lv_obj_t *buildCycle() {
   lv_obj_t *s = mkScreen(C_NAVY);
-  addBubbles(s, 5, lv_color_hex(0x7FD8E2), 5, 290, 480, 470, 6000, 10000, 10, 24);
+  addBubbles(s, 5, lv_color_hex(0x5CE0D4), 5, 290, 480, 470, 6000, 10000, 10, 24);
   mkHeader(s, SC_SERVICE, machineName);
 
   lv_obj_t *tog = mkBox(s, 50, 60, 220, 44, C_NAVY2, 22);
@@ -1770,7 +1718,7 @@ static void orbitCb(void *var, int32_t v) {
 
 static lv_obj_t *buildPay() {
   lv_obj_t *s = mkScreen(C_NAVY);
-  addBubbles(s, 5, lv_color_hex(0x7FD8E2), 5, 290, 480, 470, 6000, 10000, 10, 24);
+  addBubbles(s, 5, lv_color_hex(0x5CE0D4), 5, 290, 480, 470, 6000, 10000, 10, 24);
   mkHeader(s, SC_CYCLE, machineName);
 
   char line[64];
@@ -1802,7 +1750,7 @@ static lv_obj_t *buildPay() {
   lv_obj_t *wl = mkLbl(s, "Menunggu pembayaran", &f_nunito_16, C_WHITE);
   lv_obj_set_pos(wl, 60, 362);
   for (int i = 0; i < 3; i++) {
-    lv_obj_t *d = mkBox(s, 240 + i * 13, 369, 8, 8, C_TEAL, LV_RADIUS_CIRCLE);
+    lv_obj_t *d = mkBox(s, 250 + i * 13, 369, 8, 8, C_TEAL, LV_RADIUS_CIRCLE);
     animStart(d, bgOpaCb, 60, 255, 500, i * 200, true, 500);
   }
 
@@ -1851,10 +1799,9 @@ static void goRun() { jobStart(svc, pick); showScreen(SC_RUN); }    // payment c
 static void evtStartRun(lv_event_t *) { goRun(); }
 
 static lv_obj_t *buildSuccess() {
-  lv_obj_t *s = mkScreen(lv_color_hex(0x0C3A4A));
-  addBubbles(s, 7, lv_color_hex(0x7FE0B0), 5, 290, 480, 470, 4500, 8000, 10, 28);
-  mkLogo(s, 16, 12, 30, false);
-  mkWordmark(s, 52, 11, &f_fredoka_20);
+  lv_obj_t *s = mkScreen(lv_color_hex(0x0E4A52));
+  addBubbles(s, 7, lv_color_hex(0x3BDB7F), 5, 290, 480, 470, 4500, 8000, 10, 28);
+  mkBrand(s, 16);
   lv_obj_t *r = mkLbl(s, machineName, &f_nunito_14, C_LIGHT);
   lv_obj_align(r, LV_ALIGN_TOP_RIGHT, -14, 17);
 
@@ -1864,7 +1811,7 @@ static lv_obj_t *buildSuccess() {
   lv_obj_set_style_border_color(ring, C_MINT, 0);
   animStart(ring, rippleCb, 0, 100, 2200, 0, true);
 
-  static const uint32_t cols[4] = { 0x3FA9F5, 0x00B4C5, 0xFF9F43, 0xFFFFFF };
+  static const uint32_t cols[4] = { 0x5CE0D4, 0x5CE0D4, 0xFFC857, 0xFFFFFF };
   for (int i = 0; i < 12; i++) {
     lv_obj_t *c = mkBox(s, 160, 150, 10, 10, lv_color_hex(cols[i % 4]), LV_RADIUS_CIRCLE);
     lv_obj_set_style_bg_opa(c, LV_OPA_TRANSP, 0);
@@ -1907,10 +1854,9 @@ static void setChips(int stage) {
 static lv_obj_t *buildRun() {
   bool dry = svc == 1;
   lv_color_t ac = accentCol();
-  lv_obj_t *s = mkScreen(dry ? lv_color_hex(0x1A2444) : C_NAVY);
-  addBubbles(s, 5, dry ? lv_color_hex(0xFDBA74) : lv_color_hex(0x7FD8E2), 5, 290, 480, 470, 6000, 10000, 10, 24);
-  mkLogo(s, 16, 12, 30, false);
-  mkWordmark(s, 52, 11, &f_fredoka_20);
+  lv_obj_t *s = mkScreen(dry ? lv_color_hex(0x2A3B38) : C_NAVY);
+  addBubbles(s, 5, dry ? lv_color_hex(0xFFC857) : lv_color_hex(0x5CE0D4), 5, 290, 480, 470, 6000, 10000, 10, 24);
+  mkBrand(s, 16);
   char lock[48];
   snprintf(lock, sizeof lock, "Terkunci · %s", machineName);
   lv_obj_t *lt = mkLbl(s, lock, &f_nunito_14, C_LIGHT);
@@ -1920,12 +1866,12 @@ static lv_obj_t *buildRun() {
   lv_obj_set_style_arc_color(runArc, ac, LV_PART_INDICATOR);
 
   int g = 196;
-  lv_obj_t *glass = mkDrum(s, 58, 70, g + 12, 6, C_NAVY2, dry ? lv_color_hex(0xFFF1DE) : lv_color_hex(0xE6F4FE), NULL, 0);
+  lv_obj_t *glass = mkDrum(s, 58, 70, g + 12, 6, C_NAVY2, dry ? lv_color_hex(0xFFF4D6) : lv_color_hex(0xE3FAF7), NULL, 0);
   if (!dry) {
     mkWave(glass, 0, g * 52 / 100, g, g, C_BLUE, 44, 8, 2200);
   } else {
     static const int xs[4] = { 12, 24, 288, 300 };    // heat bars rise beside the drum, not over it
-    addHeat(s, 4, xs, 230, 90, lv_color_hex(0xFFC98A));
+    addHeat(s, 4, xs, 230, 90, lv_color_hex(0xFFE08F));
     for (int i = 0; i < 3; i++) {
       lv_obj_t *sp = mkBox(glass, 36 + i * 55, 40 + (i & 1) * 90, 10, 10, C_ORANGE, LV_RADIUS_CIRCLE);
       lv_obj_set_style_bg_opa(sp, LV_OPA_TRANSP, 0);
@@ -1945,7 +1891,7 @@ static lv_obj_t *buildRun() {
     runChipLbl[i] = mkLbl(runChip[i], dry ? DN[i] : WN[i], &f_nunito_14, C_MUTED);
     lv_obj_center(runChipLbl[i]);
   }
-  lv_obj_t *skip = mkPill(s, "Demo: lompat ke selesai", 50, 440, 220, 34, dry ? lv_color_hex(0x1A2444) : C_NAVY, C_LIGHT, &f_nunito_14, evtSkip, NULL);
+  lv_obj_t *skip = mkPill(s, "Demo: lompat ke selesai", 50, 440, 220, 34, dry ? lv_color_hex(0x2A3B38) : C_NAVY, C_LIGHT, &f_nunito_14, evtSkip, NULL);
   lv_obj_set_style_border_width(skip, 2, 0);
   lv_obj_set_style_border_color(skip, ac, 0);
 
@@ -1988,10 +1934,9 @@ static void evtDrySvc(lv_event_t *) {
 
 static lv_obj_t *buildDone() {
   if (jobs[svc].st == JS_DONE) jobs[svc].st = JS_FREE;           // customer is at the machine: collected
-  lv_obj_t *s = mkScreen(lv_color_hex(0x0C3A4A));
-  addBubbles(s, 8, lv_color_hex(0x7FE0B0), 5, 290, 480, 470, 4500, 8000, 10, 30);
-  mkLogo(s, 16, 12, 30, false);
-  mkWordmark(s, 52, 11, &f_fredoka_20);
+  lv_obj_t *s = mkScreen(lv_color_hex(0x0E4A52));
+  addBubbles(s, 8, lv_color_hex(0x3BDB7F), 5, 290, 480, 470, 4500, 8000, 10, 30);
+  mkBrand(s, 16);
   lv_obj_t *r = mkLbl(s, machineName, &f_nunito_14, C_LIGHT);
   lv_obj_align(r, LV_ALIGN_TOP_RIGHT, -14, 17);
 
@@ -2341,9 +2286,9 @@ static bool webOn = false, webInit = false, mdnsOn = false, webDirty = false;
 static int webFails = 0;
 static uint32_t webLockUntil = 0;
 
-static void webHost(char *out, size_t n) {            // washable-03
+static void webHost(char *out, size_t n) {            // nirmala-03
   size_t j = 0;
-  const char *pre = "washable-";
+  const char *pre = "nirmala-";
   for (size_t i = 0; pre[i] && j < n - 1; i++) out[j++] = pre[i];
   for (const char *c = cfg.machineId; *c && j < n - 1; c++) {
     char ch = (*c >= 'A' && *c <= 'Z') ? *c + 32 : *c;
@@ -2383,14 +2328,14 @@ static void webRoot() {
   String h = F("<!doctype html><html lang=");
   h += g_lang == LANG_EN ? "en" : "id";
   h += F("><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>");
-  h += tr("washable - pengaturan");
+  h += tr("nirmala - pengaturan");
   h += F("</title><style>"
-         "body{margin:0;background:#0B2545;color:#fff;font:16px/1.4 system-ui,sans-serif;display:flex;justify-content:center;padding:24px 16px}"
-         "main{width:100%;max-width:440px}h1{margin:0 0 4px;font-size:28px}h1 span{color:#00B4C5}p{color:#BFD3E6;margin:4px 0 16px}"
+         "body{margin:0;background:#0A2E3E;color:#fff;font:16px/1.4 system-ui,sans-serif;display:flex;justify-content:center;padding:24px 16px}"
+         "main{width:100%;max-width:440px}h1{margin:0 0 4px;font-size:28px}h1 span{color:#5CE0D4}p{color:#B5D3DA;margin:4px 0 16px}"
          "label{display:block;font-weight:700;margin:14px 0 6px}input{width:100%;box-sizing:border-box;padding:14px;border-radius:14px;"
-         "border:2px solid #13315C;background:#13315C;color:#fff;font-size:17px}button{width:100%;margin-top:22px;padding:16px;border:0;"
-         "border-radius:999px;background:#00B4C5;color:#0B2545;font-size:18px;font-weight:800}.ok{color:#2ECC71}.err{color:#FF6B6B}small{color:#8DA9C4}"
-         "</style></head><body><main><h1>wash<span>able</span></h1><p>");
+         "border:2px solid #0F4659;background:#0F4659;color:#fff;font-size:17px}button{width:100%;margin-top:22px;padding:16px;border:0;"
+         "border-radius:999px;background:#5CE0D4;color:#0A2E3E;font-size:18px;font-weight:800}.ok{color:#3BDB7F}.err{color:#FF6B6B}small{color:#8FB4BD}"
+         "</style></head><body><main><h1>nirmala</h1><p>");
   h += tr("Pengaturan mesin. Perubahan langsung disimpan di mesin.");
   h += "</p>";
   h += msg;
@@ -2497,12 +2442,12 @@ static void webTick() {
 #define CONTACT_WA_TEXT "+62 812-0000-0000"
 #endif
 #ifndef CONTACT_WEB
-#define CONTACT_WEB "washable.id"
+#define CONTACT_WEB "nirmala.id"                       // placeholder, like the number above
 #endif
 #define CONTACT_WA_LINK "https://wa.me/" CONTACT_WA_NUMBER
 static lv_obj_t *buildAbout() {
   lv_obj_t *s = mkScreen(C_NAVY);
-  addBubbles(s, 4, lv_color_hex(0x7FD8E2), 5, 290, 480, 470, 6000, 10000, 10, 22);
+  addBubbles(s, 4, lv_color_hex(0x5CE0D4), 5, 290, 480, 470, 6000, 10000, 10, 22);
   mkHeader(s, SC_IDLE, NULL);
   lv_obj_t *t = mkLbl(s, "Informasi", &f_fredoka_28, C_WHITE);                       // 58..93
   lv_obj_set_pos(t, 16, 58);
@@ -2548,7 +2493,7 @@ static lv_obj_t *buildAbout() {
     lv_obj_set_size(l, 170, 22);
   }
   lv_obj_t *qc = mkBox(c3, 198, 22, 82, 82, C_WHITE, 8);                              // scan = WhatsApp chat
-  lv_obj_t *qr = lv_qrcode_create(qc, 72, lv_color_hex(0x0B2545), lv_color_white());
+  lv_obj_t *qr = lv_qrcode_create(qc, 72, lv_color_hex(0x0A2E3E), lv_color_white());
   lv_qrcode_update(qr, CONTACT_WA_LINK, strlen(CONTACT_WA_LINK));
   lv_obj_center(qr);
   return s;
@@ -2876,7 +2821,7 @@ static void webInfoRefresh() {
 
 static lv_obj_t *buildWebInfo() {
   lv_obj_t *s = mkScreen(C_NAVY);
-  addBubbles(s, 4, lv_color_hex(0x7FD8E2), 5, 290, 480, 470, 6000, 10000, 10, 22);
+  addBubbles(s, 4, lv_color_hex(0x5CE0D4), 5, 290, 480, 470, 6000, 10000, 10, 22);
   mkHeader(s, SC_SETTINGS, NULL);
   lv_obj_t *t = mkLbl(s, "Form web", &f_fredoka_28, C_WHITE);                  // 58..93
   lv_obj_set_pos(t, 16, 58);
@@ -3037,8 +2982,9 @@ static uint32_t otaErrAt = 0;
 
 static lv_obj_t *buildOta() {
   lv_obj_t *s = mkScreen(C_NAVY);
-  addBubbles(s, 6, lv_color_hex(0x7FD8E2), 5, 290, 480, 470, 5000, 9000, 10, 26);
-  mkLogo(s, 96, 44, 128, true);                                                       // 44..172
+  addBubbles(s, 6, lv_color_hex(0x5CE0D4), 5, 290, 480, 470, 5000, 9000, 10, 26);
+  lv_obj_t *mk = mkImg(s, &brand_mark_l, 120, 62, C_TEAL);                             // 62..172, bobs gently
+  animStart(mk, posYCb, 62, 70, 1400, 0, true, 1400);
   mkLblC(s, "Memperbarui\nfirmware", &f_fredoka_28, C_WHITE, 190);                     // 190..260
   char v[48];
   snprintf(v, sizeof v, "v%s  >  v%s", FW_VERSION, ota.latest);
@@ -3130,7 +3076,7 @@ static lv_obj_t *buildRelayTest() {
     rtState[i] = mkLbl(rtBtn[i], "MATI", &f_nunito_14, C_MUTED);
     lv_obj_set_pos(rtState[i], 14, 36);
   }
-  mkPill(s, "Semua mati", 15, 432, 290, 40, lv_color_hex(0xEF4444), C_WHITE, &f_fredoka_20, evtRtOff, NULL);   // 432..472
+  mkPill(s, "Semua mati", 15, 432, 290, 40, lv_color_hex(0xFF6B6B), C_WHITE, &f_fredoka_20, evtRtOff, NULL);   // 432..472
   rtWant = 0;
   rtUpdate();
   return s;
@@ -3142,7 +3088,6 @@ static const BuildFn BUILDERS[SC_COUNT] = { buildIdle, buildService, buildCycle,
                                           buildPin, buildSettings, buildWifi, buildEdit, buildOta,
                                           buildMask, buildPhone, buildCheck, buildOtp, buildMemberHome, buildRelayTest, buildInfo, buildWebInfo, buildHealth, buildAbout };
 
-static Scr pendingScr = SC_IDLE;
 static int blDummy = 0;
 
 static void blCb(void *, int32_t v) { ledcWrite(BL_CH, v); }
@@ -3158,10 +3103,11 @@ static void blAnim(int from, int to, uint32_t t, lv_anim_ready_cb_t ready) {
 }
 
 static void swapNow(Scr id, bool first) {
+  if (curScr == SC_IDLE && id != SC_IDLE) homeStop();
   if (curScr == SC_RTEST && id != SC_RTEST) { rtWant = 0; rlAllOff(); }
   if (curScr == SC_INFO && id != SC_INFO) { infoList = NULL; if (id != SC_PIN) infoRevealUntil = 0; }
   pool ^= 1;
-  nBubs = nWaves = nLogo = nDrums = 0;
+  nBubs = nWaves = nDrums = 0;
   lv_obj_t *old = lv_scr_act();
   lv_obj_t *n = BUILDERS[id]();
   curScr = id;
@@ -3174,18 +3120,12 @@ static void swapNow(Scr id, bool first) {
   if (!first && old && old != n) lv_obj_del(old);
 }
 
-static void fadeInTimer(lv_timer_t *) { blAnim(0, blMax, 180, [](lv_anim_t *) { busy = false; }); }
-static void fadeOutReady(lv_anim_t *) {
-  swapNow(pendingScr, false);
-  lv_timer_t *t = lv_timer_create(fadeInTimer, 140, NULL);
-  lv_timer_set_repeat_count(t, 1);
-}
+static void fadeInTimer(lv_timer_t *) { blAnim(0, blMax, 180, [](lv_anim_t *) { busy = false; }); }     // first start only
 static void showScreen(Scr id) {
   if (busy) return;
   busy = true;
-  pendingScr = id;
   lastActMs = millis();
-  blAnim(blMax, 0, 130, fadeOutReady);
+  floodStart(id);                                                      // aqua water floods the screen, the page is swapped under it, then it drains
 }
 
 // ============================== MAIN TICK ==============================
