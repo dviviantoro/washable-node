@@ -137,6 +137,12 @@ static int lintScreen(const char *name) {
   return bad;
 }
 
+// ---- a pointer for typing tests: tapX/tapY press and release, hold keeps the finger down (to see the key popover)
+static int g_tx = 0, g_ty = 0, g_td = 0;
+static lv_indev_drv_t simIndev;
+static void simTouchRead(lv_indev_drv_t *, lv_indev_data_t *d) { d->point.x = g_tx; d->point.y = g_ty; d->state = g_td ? LV_INDEV_STATE_PR : LV_INDEV_STATE_REL; }
+static void ensureIndev() { static bool done = false; if (done) return; done = true; lv_indev_drv_init(&simIndev); simIndev.type = LV_INDEV_TYPE_POINTER; simIndev.read_cb = simTouchRead; lv_indev_drv_register(&simIndev); }
+
 static int lintTotal = 0;
 static void step(uint32_t ms) { for (uint32_t t = 0; t < ms; t += 5) { g_ms += 5; loop(); } }
 static void settle() { int guard = 0; while (busy && guard++ < 2000) step(5); }
@@ -148,6 +154,15 @@ static void shot(const char *dir, const char *name, uint32_t animMs = 900) {
   printf("shot %s\n", name);
 }
 static void go(Scr s) { showScreen(s); settle(); }
+static void tap(int x, int y) { ensureIndev(); g_tx = x; g_ty = y; g_td = 1; step(120); g_td = 0; step(120); }
+static void hold(int x, int y) { ensureIndev(); g_tx = x; g_ty = y; g_td = 1; step(200); }
+static void release() { g_td = 0; step(150); }
+// centre of key `id` of the on-screen keyboard
+static void keyPos(int id, int *x, int *y) { lv_area_t a = ((lv_btnmatrix_t *)edKb)->button_areas[id]; lv_area_t k; lv_obj_get_coords(edKb, &k); *x = (a.x1 + a.x2) / 2 + k.x1 + lv_obj_get_style_pad_left(edKb, LV_PART_MAIN); *y = (a.y1 + a.y2) / 2 + k.y1 + lv_obj_get_style_pad_top(edKb, LV_PART_MAIN); }
+static void tapKey(const char *txt) {
+  for (int id = 0; id < 60; id++) { const char *t = lv_btnmatrix_get_btn_text(edKb, id); if (!t || !t[0]) break; if (!strcmp(t, txt)) { int x, y; keyPos(id, &x, &y); tap(x, y); return; } }
+  printf("no key '%s'\n", txt);
+}
 
 // ---- headless checks of the cycle / relay logic (no screenshots): `sim --test`
 static int fails = 0;
@@ -292,6 +307,21 @@ int main(int argc, char **argv) {
   go(SC_WIFI); shot(dir, "wifi", 600);
   evtScan(NULL); step(1500); shot(dir, "wifi-list", 600);
   go(SC_SETTINGS); openEdit("Pemilik", "Nama pemilik atau usaha", cfg.owner, sizeof cfg.owner, false, false, 0, SC_SETTINGS, onCfgSaved); settle(); shot(dir, "edit", 500);
+  { // the on-screen keyboard: typing, popover of the pressed key, symbols, web address, PIN
+    char keep[32]; strlcpy(keep, cfg.owner, sizeof keep);
+    cfg.owner[0] = 0; go(SC_SETTINGS); openEdit("Pemilik", "Nama pemilik atau usaha", cfg.owner, sizeof cfg.owner, false, false, 0, SC_SETTINGS, onCfgSaved); settle();
+    shot(dir, "edit-new", 300);                                          // empty: starts in capitals
+    tapKey("B"); tapKey("u"); tapKey("d"); tapKey("i");
+    for (int id = 0; id < 60; id++) { const char *t = lv_btnmatrix_get_btn_text(edKb, id); if (t && !strcmp(t, "k")) { int x, y; keyPos(id, &x, &y); hold(x, y); break; } }
+    shot(dir, "edit-typing", 100); release();                            // finger on a key: its popover
+    tapKey("1#"); shot(dir, "edit-symbols", 200);
+    strlcpy(cfg.owner, keep, sizeof cfg.owner);
+    snprintf(wifiHint, sizeof wifiHint, "Jaringan: %s", "WarungWiFi"); wifiPass[0] = 0;
+    go(SC_SETTINGS); openEdit("Kata sandi", wifiHint, wifiPass, sizeof wifiPass, false, true, 0, SC_WIFI, onWifiPass); settle();
+    tapKey("ABC"); tapKey("W"); tapKey("a"); tapKey("r"); tapKey("u"); tapKey("n"); tapKey("g"); tapKey("2"); tapKey("0"); tapKey("2"); tapKey("4"); tapKey("1#"); tapKey("!");
+    tap(286, 147); shot(dir, "edit-password", 300);                                  // the eye shows what was typed
+    go(SC_SETTINGS); openEdit("PIN admin", "Tepat 6 angka", cfg.pin, 7, true, true, 6, SC_SETTINGS, onCfgSaved); settle(); tapKey("4"); tapKey("2"); shot(dir, "edit-pin", 300);
+  }
   rl.up = true; rl.helloOk = true; go(SC_RTEST); shot(dir, "relay-test", 500);
   rl.up = true; rl.helloOk = true; strlcpy(rl.fw, "0.1.0", sizeof rl.fw); strlcpy(rl.rst, "power", sizeof rl.rst);
   rl.rxOk = 18234; rl.rxBad = 2; rl.cmdFail = 1; rl.upSec = 5421; rl.mask = 0x02;

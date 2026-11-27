@@ -2058,7 +2058,8 @@ struct EditCtx {
   void (*onSave)();
 };
 static EditCtx ed;
-static lv_obj_t *edTa, *edKb, *edMsg, *edEyeLbl;
+static lv_obj_t *edTa, *edKb, *edHint, *edCount, *edEyeLbl;
+static bool edShowingErr = false;
 
 static void openEdit(const char *title, const char *hint, char *target, size_t cap, bool number, bool secret,
                      uint8_t minLen, Scr ret, void (*onSave)()) {
@@ -2067,26 +2068,92 @@ static void openEdit(const char *title, const char *hint, char *target, size_t c
   showScreen(SC_EDIT);
 }
 
+// ---- on-screen keyboard: taller keys, a permanent digit row, popover of the pressed key, one-shot capitals, symbols page for passwords
+// 40 width units per row. Spacers are hidden keys. Letters carry POPOVER (not the digit row: that would reserve an extra row).
+#define KB_FN   (LV_BTNMATRIX_CTRL_NO_REPEAT | LV_BTNMATRIX_CTRL_CLICK_TRIG)
+#define KB_POP  LV_BTNMATRIX_CTRL_POPOVER
+#define KB_HID  LV_BTNMATRIX_CTRL_HIDDEN
+static const char *KB_LC[] = {
+  "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "\n",
+  "q", "w", "e", "r", "t", "y", "u", "i", "o", "p", "\n",
+  " ", "a", "s", "d", "f", "g", "h", "j", "k", "l", " ", "\n",
+  "ABC", "z", "x", "c", "v", "b", "n", "m", LV_SYMBOL_BACKSPACE, "\n",
+  "1#", ".", "@", " ", "-", "_", LV_SYMBOL_OK, ""
+};
+static const char *KB_UC[] = {
+  "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "\n",
+  "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "\n",
+  " ", "A", "S", "D", "F", "G", "H", "J", "K", "L", " ", "\n",
+  "abc", "Z", "X", "C", "V", "B", "N", "M", LV_SYMBOL_BACKSPACE, "\n",
+  "1#", ".", "@", " ", "-", "_", LV_SYMBOL_OK, ""
+};
+static const char *KB_SP[] = {
+  "!", "@", "#", "$", "%", "^", "&", "*", "(", ")", "\n",
+  "-", "_", "=", "+", "/", "\\", ":", ";", "\"", "'", "\n",
+  "[", "]", "{", "}", "<", ">", "|", "~", "?", "`", "\n",
+  "abc", ".", ",", " ", LV_SYMBOL_BACKSPACE, LV_SYMBOL_OK, ""
+};
+static const char *KB_NUM[] = { "1", "2", "3", "\n", "4", "5", "6", "\n", "7", "8", "9", "\n", LV_SYMBOL_BACKSPACE, "0", LV_SYMBOL_OK, "" };
+#define K4 4
+#define KP (KB_POP | 4)
+static const lv_btnmatrix_ctrl_t KB_CTRL_LC[] = {
+  K4, K4, K4, K4, K4, K4, K4, K4, K4, K4,
+  KP, KP, KP, KP, KP, KP, KP, KP, KP, KP,
+  KB_HID | 2, KP, KP, KP, KP, KP, KP, KP, KP, KP, KB_HID | 2,
+  KB_FN | 6, KP, KP, KP, KP, KP, KP, KP, 6,
+  KB_FN | 6, KP, KP, 12, KP, KP, KB_FN | 6
+};
+static const lv_btnmatrix_ctrl_t KB_CTRL_SP[] = {
+  KP, KP, KP, KP, KP, KP, KP, KP, KP, KP,
+  KP, KP, KP, KP, KP, KP, KP, KP, KP, KP,
+  KP, KP, KP, KP, KP, KP, KP, KP, KP, KP,
+  KB_FN | 6, KP, KP, 12, 6, KB_FN | 8
+};
+static const lv_btnmatrix_ctrl_t KB_CTRL_NUM[] = { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 };   // (the maps are shared by every keyboard; this is the only one)
+
 static void edSave() {
   const char *t = lv_textarea_get_text(edTa);
   if (ed.secret && !t[0]) { showScreen(ed.ret); return; }      // empty secret = keep the old value
   if (strlen(t) < ed.minLen) {
     char m[40];
-    snprintf(m, sizeof m, "Minimal %u karakter", (unsigned)ed.minLen);
-    lv_label_set_text(edMsg, m);
+    snprintf(m, sizeof m, tr("Minimal %u karakter"), (unsigned)ed.minLen);
+    lv_label_set_text(edHint, m);
+    lv_obj_set_style_text_color(edHint, lv_color_hex(0xFF6B6B), 0);
+    edShowingErr = true;
     return;
   }
   strlcpy(ed.target, t, ed.cap);
   if (ed.onSave) ed.onSave();
   showScreen(ed.ret);
 }
+// after every key: restore the hint after an error, refresh the character counter
+static void edRefresh() {
+  if (edShowingErr) { lv_label_set_text(edHint, ed.hint); lv_obj_set_style_text_color(edHint, C_LIGHT, 0); edShowingErr = false; }
+  char c[16];
+  snprintf(c, sizeof c, "%u/%u", (unsigned)strlen(lv_textarea_get_text(edTa)), (unsigned)(ed.cap - 1));
+  lv_label_set_text(edCount, c);
+}
 static void evtKb(lv_event_t *e) {
   lv_event_code_t c = lv_event_get_code(e);
   if (c == LV_EVENT_READY) edSave();
   else if (c == LV_EVENT_CANCEL) showScreen(ed.ret);
+  else if (c == LV_EVENT_VALUE_CHANGED) {
+    uint16_t id = lv_btnmatrix_get_selected_btn(edKb);
+    const char *t = id == LV_BTNMATRIX_BTN_NONE ? NULL : lv_btnmatrix_get_btn_text(edKb, id);
+    if (t && lv_keyboard_get_mode(edKb) == LV_KEYBOARD_MODE_TEXT_UPPER && t[0] && !t[1] && isalpha((unsigned char)t[0]))
+      lv_keyboard_set_mode(edKb, LV_KEYBOARD_MODE_TEXT_LOWER);            // one capital, then back to lower case (like a phone)
+    edRefresh();
+  } else if (c == LV_EVENT_DRAW_PART_BEGIN) {                              // function keys darker, OK in the accent colour
+    lv_obj_draw_part_dsc_t *d = lv_event_get_draw_part_dsc(e);
+    if (d->class_p != &lv_btnmatrix_class || d->type != LV_BTNMATRIX_DRAW_PART_BTN || !d->rect_dsc) return;
+    if (lv_obj_has_state(edKb, LV_STATE_PRESSED) && lv_btnmatrix_get_selected_btn(edKb) == d->id) return;   // keep the pressed look
+    const char *t = lv_btnmatrix_get_btn_text(edKb, d->id);
+    if (!t) return;
+    if (!strcmp(t, LV_SYMBOL_OK)) { d->rect_dsc->bg_color = C_TEAL; if (d->label_dsc) d->label_dsc->color = C_NAVY; }
+    else if (!strcmp(t, "ABC") || !strcmp(t, "abc") || !strcmp(t, "1#") || !strcmp(t, LV_SYMBOL_BACKSPACE)) d->rect_dsc->bg_color = C_NAVY2;
+  }
 }
 static void evtEdSave(lv_event_t *)   { edSave(); }
-static void evtEdCancel(lv_event_t *) { showScreen(ed.ret); }
 static void evtEdEye(lv_event_t *) {
   bool on = lv_textarea_get_password_mode(edTa);
   lv_textarea_set_password_mode(edTa, !on);
@@ -2095,18 +2162,26 @@ static void evtEdEye(lv_event_t *) {
 
 static lv_obj_t *buildEdit() {
   lv_obj_t *s = mkScreen(C_NAVY);
-  mkHeader(s, ed.ret, NULL);
+  mkHeader(s, ed.ret, NULL);                                                 // the back arrow cancels
+  edShowingErr = false;
   lv_obj_t *t = mkLbl(s, ed.title, &f_fredoka_28, C_WHITE);                 // y 58..93
+  lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
+  lv_obj_set_size(t, 186, 36);
   lv_obj_set_pos(t, 16, 58);
-  lv_obj_t *h = mkLbl(s, ed.hint, &f_nunito_14, C_LIGHT);                    // y 94..114
-  lv_label_set_long_mode(h, LV_LABEL_LONG_DOT);
-  lv_obj_set_size(h, 288, 20);
-  lv_obj_set_pos(h, 16, 94);
+  mkPill(s, "Simpan", 208, 58, 96, 36, C_TEAL, C_NAVY, &f_fredoka_20, evtEdSave, NULL);   // y 58..94
+  edHint = mkLbl(s, ed.hint, &f_nunito_14, C_LIGHT);                         // y 98..118
+  lv_label_set_long_mode(edHint, LV_LABEL_LONG_DOT);
+  lv_obj_set_size(edHint, 218, 20);
+  lv_obj_set_pos(edHint, 16, 98);
+  edCount = mkLbl(s, "", &f_nunito_14, C_MUTED);
+  lv_obj_set_width(edCount, 70);
+  lv_obj_set_style_text_align(edCount, LV_TEXT_ALIGN_RIGHT, 0);
+  lv_obj_set_pos(edCount, 234, 98);
 
-  int taW = ed.secret ? 244 : 296;
-  edTa = lv_textarea_create(s);                                              // y 120..168
-  lv_obj_set_size(edTa, taW, 48);
-  lv_obj_set_pos(edTa, 12, 120);
+  int taW = ed.secret ? 248 : 296;
+  edTa = lv_textarea_create(s);                                              // y 122..172
+  lv_obj_set_size(edTa, taW, 50);
+  lv_obj_set_pos(edTa, 12, 122);
   lv_textarea_set_one_line(edTa, true);
   lv_textarea_set_max_length(edTa, ed.cap - 1);
   if (ed.number) lv_textarea_set_accepted_chars(edTa, "0123456789");
@@ -2120,39 +2195,41 @@ static lv_obj_t *buildEdit() {
   lv_obj_set_style_border_color(edTa, C_TEAL, 0);
   lv_obj_set_style_radius(edTa, 14, 0);
   lv_obj_set_style_pad_hor(edTa, 12, 0);
-  lv_obj_set_style_pad_ver(edTa, 10, 0);
+  lv_obj_set_style_pad_ver(edTa, 11, 0);
   lv_obj_add_state(edTa, LV_STATE_FOCUSED);
 
   if (ed.secret) {
-    lv_obj_t *eye = mkClickBox(s, 264, 120, 44, 48, C_NAVY2, 14, evtEdEye, NULL);
+    lv_obj_t *eye = mkClickBox(s, 264, 122, 44, 50, C_NAVY2, 14, evtEdEye, NULL);
     edEyeLbl = mkLbl(eye, LV_SYMBOL_EYE_OPEN, &lv_font_montserrat_16, C_LIGHT);
     lv_obj_center(edEyeLbl);
   }
 
-  edMsg = mkLbl(s, "", &f_nunito_14, lv_color_hex(0xFF6B6B));              // y 172..192
-  lv_obj_set_pos(edMsg, 16, 172);
-  mkPill(s, "Batal", 12, 196, 140, 38, C_NAVY3, C_TXT, &f_fredoka_20, evtEdCancel, NULL);   // y 196..234
-  mkPill(s, "Simpan", 168, 196, 140, 38, C_TEAL, C_NAVY, &f_fredoka_20, evtEdSave, NULL);
-
-  edKb = lv_keyboard_create(s);                                              // y 240..480
-  lv_obj_set_size(edKb, SCREEN_W, 240);
+  const int kbTop = 180;
+  edKb = lv_keyboard_create(s);
+  lv_keyboard_set_map(edKb, LV_KEYBOARD_MODE_TEXT_LOWER, KB_LC, KB_CTRL_LC);
+  lv_keyboard_set_map(edKb, LV_KEYBOARD_MODE_TEXT_UPPER, KB_UC, KB_CTRL_LC);
+  lv_keyboard_set_map(edKb, LV_KEYBOARD_MODE_SPECIAL, KB_SP, KB_CTRL_SP);
+  lv_keyboard_set_map(edKb, LV_KEYBOARD_MODE_NUMBER, KB_NUM, KB_CTRL_NUM);
+  lv_obj_set_size(edKb, SCREEN_W, SCREEN_H - kbTop);
   lv_obj_align(edKb, LV_ALIGN_BOTTOM_MID, 0, 0);
   lv_keyboard_set_textarea(edKb, edTa);
-  if (ed.number) lv_keyboard_set_mode(edKb, LV_KEYBOARD_MODE_NUMBER);
+  lv_keyboard_set_popovers(edKb, true);
+  lv_keyboard_set_mode(edKb, ed.number ? LV_KEYBOARD_MODE_NUMBER
+                         : (!ed.secret && !ed.target[0]) ? LV_KEYBOARD_MODE_TEXT_UPPER : LV_KEYBOARD_MODE_TEXT_LOWER);   // a new name starts with a capital
   lv_obj_set_style_bg_color(edKb, C_NAVY, 0);
   lv_obj_set_style_border_width(edKb, 0, 0);
-  lv_obj_set_style_pad_all(edKb, 4, 0);
+  lv_obj_set_style_pad_all(edKb, 3, 0);
   lv_obj_set_style_pad_row(edKb, 4, 0);
-  lv_obj_set_style_pad_column(edKb, 4, 0);
+  lv_obj_set_style_pad_column(edKb, 3, 0);
   lv_obj_set_style_bg_color(edKb, C_NAVY3, LV_PART_ITEMS);
   lv_obj_set_style_text_color(edKb, C_TXT, LV_PART_ITEMS);
-  lv_obj_set_style_text_font(edKb, &lv_font_montserrat_16, LV_PART_ITEMS);
+  lv_obj_set_style_text_font(edKb, &lv_font_montserrat_20, LV_PART_ITEMS);
   lv_obj_set_style_radius(edKb, 8, LV_PART_ITEMS);
   lv_obj_set_style_border_width(edKb, 0, LV_PART_ITEMS);
   lv_obj_set_style_shadow_width(edKb, 0, LV_PART_ITEMS);
   lv_obj_set_style_bg_color(edKb, C_BLUE, (lv_style_selector_t)LV_PART_ITEMS | LV_STATE_PRESSED);
-  lv_obj_set_style_bg_color(edKb, C_TEAL, (lv_style_selector_t)LV_PART_ITEMS | LV_STATE_CHECKED);
   lv_obj_add_event_cb(edKb, evtKb, LV_EVENT_ALL, NULL);
+  edRefresh();
   return s;
 }
 
