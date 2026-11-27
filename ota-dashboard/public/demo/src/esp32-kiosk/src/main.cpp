@@ -1879,18 +1879,10 @@ static lv_obj_t *buildSuccess() {
 }
 
 // ============================== SCREEN: RUN (wash / dry) ==============================
-static int runLastSec = -1, runStage = -1;
-static lv_obj_t *runArc, *runTimeLbl, *runChip[3], *runChipLbl[3];
+static int runLastSec = -1;
+static lv_obj_t *runArc, *runTimeLbl;
 
 static void evtSkip(lv_event_t *) { if (jobs[svc].st == JS_RUN) jobs[svc].startMs = millis() - jobs[svc].durMs; }
-
-static void setChips(int stage) {
-  lv_color_t ac = accentCol();
-  for (int i = 0; i < 3; i++) {
-    lv_obj_set_style_bg_color(runChip[i], i == stage ? ac : C_NAVY2, 0);
-    lv_obj_set_style_text_color(runChipLbl[i], i == stage ? C_NAVY : C_MUTED, 0);
-  }
-}
 
 static lv_obj_t *buildRun() {
   bool dry = svc == 1;
@@ -1899,16 +1891,16 @@ static lv_obj_t *buildRun() {
   addBubbles(s, 5, dry ? lv_color_hex(0xFFC857) : lv_color_hex(0x5CE0D4), 5, 290, 480, 470, 6000, 10000, 10, 24);
   mkHeader(s, SC_SERVICE, machineName);                                                  // back to the service page: the other machine can be started meanwhile
 
-  runArc = mkArc(s, 40, 52, 240, 10, C_NAVY3, ac);
+  runArc = mkArc(s, 40, 64, 240, 10, C_NAVY3, ac);
   lv_obj_set_style_arc_color(runArc, ac, LV_PART_INDICATOR);
 
   int g = 196;
-  lv_obj_t *glass = mkDrum(s, 58, 70, g + 12, 6, C_NAVY2, dry ? lv_color_hex(0xFFF4D6) : lv_color_hex(0xE3FAF7), NULL, 0);
+  lv_obj_t *glass = mkDrum(s, 58, 82, g + 12, 6, C_NAVY2, dry ? lv_color_hex(0xFFF4D6) : lv_color_hex(0xE3FAF7), NULL, 0);
   if (!dry) {
     mkWave(glass, 0, g * 52 / 100, g, g, C_BLUE, 44, 8, 2200);
   } else {
     static const int xs[4] = { 12, 24, 288, 300 };    // heat bars rise beside the drum, not over it
-    addHeat(s, 4, xs, 230, 90, lv_color_hex(0xFFE08F));
+    addHeat(s, 4, xs, 242, 90, lv_color_hex(0xFFE08F));
     for (int i = 0; i < 3; i++) {
       lv_obj_t *sp = mkBox(glass, 36 + i * 55, 40 + (i & 1) * 90, 10, 10, C_ORANGE, LV_RADIUS_CIRCLE);
       lv_obj_set_style_bg_opa(sp, LV_OPA_TRANSP, 0);
@@ -1918,22 +1910,14 @@ static lv_obj_t *buildRun() {
   addClothes(glass, g, dry ? CLOTH_DRY : CLOTH_WASH, dry ? 5000 : 3400);
   if (!dry) addFoam(glass, 4, 40, g - 40, g - 10, 110);
 
-  mkLblC(s, "Sisa waktu", &f_nunito_14, C_LIGHT, 294);
-  runTimeLbl = mkLblC(s, "00:00", &f_fredoka_64, C_WHITE, 308);
+  mkLblC(s, "Sisa waktu", &f_nunito_14, C_LIGHT, 314);
+  runTimeLbl = mkLblC(s, "00:00", &f_fredoka_64, C_WHITE, 330);
 
-  static const char *WN[3] = { "Mencuci", "Membilas", "Memeras" };
-  static const char *DN[3] = { "Panas", "Kering", "Dingin" };
-  for (int i = 0; i < 3; i++) {
-    runChip[i] = mkBox(s, 15 + i * 99, 398, 92, 32, C_NAVY2, 16);
-    runChipLbl[i] = mkLbl(runChip[i], dry ? DN[i] : WN[i], &f_nunito_14, C_MUTED);
-    lv_obj_center(runChipLbl[i]);
-  }
   lv_obj_t *skip = mkPill(s, "Demo: lompat ke selesai", 50, 440, 220, 34, dry ? lv_color_hex(0x2A3B38) : C_NAVY, C_LIGHT, &f_nunito_14, evtSkip, NULL);
   lv_obj_set_style_border_width(skip, 2, 0);
   lv_obj_set_style_border_color(skip, ac, 0);
 
   runLastSec = -1;
-  runStage = -1;
   return s;
 }
 
@@ -1948,9 +1932,6 @@ static void runTick(uint32_t now) {
     lv_label_set_text(runTimeLbl, tb);
     lv_arc_set_value(runArc, (int16_t)((el * 1000ULL) / runDurMs));
   }
-  int frac = (int)((el * 100ULL) / runDurMs);
-  int stage = svc ? (frac < 50 ? 0 : (frac < 85 ? 1 : 2)) : (frac < 55 ? 0 : (frac < 85 ? 1 : 2));
-  if (stage != runStage) { runStage = stage; setChips(stage); }
 }
 
 // ============================== SCREEN: DONE ==============================
