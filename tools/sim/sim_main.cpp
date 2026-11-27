@@ -180,6 +180,14 @@ static int runTests() {
   jobs[1].startMs = g_ms - jobs[1].durMs; ctl(2000);
   check("all off when everything is finished", jobs[1].st == JS_DONE && g_cmdOn == 0 && g_allOff > 0);
   { Preferences p; p.begin("jobs", true); check("nothing left to resume", p.getString("j0", "x") == "" && p.getString("j1", "x") == ""); }
+  // payment success page: no button, the cycle starts by itself after 5 s and the progress page follows
+  jobs[0].st = jobs[1].st = JS_FREE; svc = 0; pick = 1; go(SC_SUCCESS); step(3500);
+  check("success page waits, nothing started yet", curScr == SC_SUCCESS && jobs[0].st == JS_FREE);
+  step(2800);
+  check("cycle starts by itself ~5 s after the payment page", jobs[0].st == JS_RUN && curScr == SC_RUN);
+  svc = 1; pick = 0; go(SC_SUCCESS); step(6500);
+  check("a dry order is accepted while the wash runs", jobs[0].st == JS_RUN && jobs[1].st == JS_RUN && curScr == SC_RUN);
+  jobs[0].st = jobs[1].st = JS_FREE; jobSave(0, g_ms); jobSave(1, g_ms);
   printf(fails ? "SIM TESTS FAILED\n" : "SIM TESTS PASSED\n");
   return fails ? 1 : 0;
 }
@@ -252,6 +260,12 @@ int main(int argc, char **argv) {
   go(SC_SERVICE);  shot(dir, "service");
   svc = 0; pick = 1; go(SC_CYCLE); shot(dir, "cycle-wash");
   svc = 1; pick = 1; go(SC_CYCLE); shot(dir, "cycle-dry");
+  { static const Opt many[4] = { { "Hemat", 12000, 35 }, { "Reguler", 15000, 45 }, { "Intensif", 20000, 60 }, { "Selimut & bedcover", 35000, 90 } };   // a backend config can bring any number of programs
+    Opt keep[MAX_OPTS]; memcpy(keep, svcOpts[0], sizeof keep); uint8_t kn = svcN[0];
+    optsSet(0, many, 4); svc = 0; go(SC_CYCLE); shot(dir, "cycle-4programs");
+    optsSet(0, many, 2); svc = 0; go(SC_CYCLE); shot(dir, "cycle-2programs");
+    optsSet(0, keep, kn); }
+  { bool d = cfg.demo, u = rl.up, h = rl.helloOk; cfg.demo = false; rl.up = false; rl.helloOk = false; svc = 1; go(SC_CYCLE); shot(dir, "cycle-not-ready"); cfg.demo = d; rl.up = u; rl.helloOk = h; }
   svc = 0; pick = 1; go(SC_PAY);   shot(dir, "pay", 600);
   go(SC_SUCCESS); shot(dir, "success", 1000);
   goRun(); settle();
@@ -265,6 +279,7 @@ int main(int argc, char **argv) {
   jobStart(1, 0); jobs[1].startMs = g_ms - jobs[1].durMs * 20 / 100;
   go(SC_IDLE); shot(dir, "idle-running", 3800);
   go(SC_SERVICE); shot(dir, "service-busy", 1200);
+  jobs[1].st = JS_FREE; go(SC_SERVICE); shot(dir, "service-parallel", 1200);          // washing, and the dryer can be ordered meanwhile
   jobs[0].st = jobs[1].st = JS_FREE;
   go(SC_MASK); shot(dir, "member-ask");
   mDigits[0] = 0; strlcpy(mDigits, "81234567890", sizeof mDigits); go(SC_PHONE); shot(dir, "member-phone", 500);

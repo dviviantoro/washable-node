@@ -50,7 +50,7 @@ LV_FONT_DECLARE(f_nunito_20)
 #endif
 #define WDT_SECONDS         20       // task watchdog on the main loop: a hung UI/loop restarts the kiosk
 #define PAY_SEC             300
-#define SUCCESS_AUTO_MS     12000UL
+#define SUCCESS_AUTO_MS     5000UL
 #define DONE_AUTO_MS        30000UL
 #define IDLE_TIMEOUT_MS     60000UL
 #define ADMIN_TIMEOUT_MS    180000UL
@@ -98,17 +98,31 @@ static bool g_light = false;                                  // light theme (cf
 #define C_WHITE   lv_color_white()
 
 // ============================== DATA ==============================
-struct Opt { const char *name, *detail, *price; uint32_t amount; uint16_t temp, minutes; uint8_t lvl; };
-static const Opt WASH_OPTS[3] = {
-  { "Hemat",    "30° · 35 menit", "Rp 12.000", 12000, 30, 35, 40 },
-  { "Reguler",  "40° · 45 menit", "Rp 15.000", 15000, 40, 45, 62 },
-  { "Intensif", "60° · 60 menit", "Rp 20.000", 20000, 60, 60, 90 },
-};
-static const Opt DRY_OPTS[3] = {
-  { "Hangat",       "30 menit", "Rp 10.000", 10000, 45, 30, 45 },
-  { "Standar",      "45 menit", "Rp 14.000", 14000, 60, 45, 70 },
-  { "Kering total", "60 menit", "Rp 18.000", 18000, 75, 60, 92 },
-};
+// A service (program) of one machine: what the customer sees is the name, the duration and the price.
+// The lists are filled at boot with the defaults below and replaced by `optsSet` when the backend config (GET /config, `programs`) arrives.
+#define MAX_OPTS 4
+struct Opt { char name[24]; uint32_t amount; uint16_t minutes; };           // amount in rupiah
+static Opt svcOpts[2][MAX_OPTS];                                              // [0] wash programs, [1] dry programs
+static uint8_t svcN[2];
+static void optsSet(int role, const Opt *list, int n) {
+  if (n > MAX_OPTS) n = MAX_OPTS;
+  for (int i = 0; i < n; i++) svcOpts[role][i] = list[i];
+  svcN[role] = (uint8_t)n;
+}
+static void optsDefaults() {
+  static const Opt W[3] = { { "Hemat", 12000, 35 }, { "Reguler", 15000, 45 }, { "Intensif", 20000, 60 } };
+  static const Opt D[3] = { { "Hangat", 10000, 30 }, { "Standar", 14000, 45 }, { "Kering total", 18000, 60 } };
+  optsSet(0, W, 3);
+  optsSet(1, D, 3);
+}
+static const char *rpText(char *buf, size_t n, uint32_t amount) {            // "Rp 12.000" (Indonesian) / "Rp 12,000" (English)
+  char sep = g_lang == LANG_EN ? ',' : '.';
+  if (amount >= 1000000) snprintf(buf, n, "Rp %lu%c%03lu%c%03lu", (unsigned long)(amount / 1000000), sep, (unsigned long)(amount / 1000 % 1000), sep, (unsigned long)(amount % 1000));
+  else if (amount >= 1000) snprintf(buf, n, "Rp %lu%c%03lu", (unsigned long)(amount / 1000), sep, (unsigned long)(amount % 1000));
+  else snprintf(buf, n, "Rp %lu", (unsigned long)amount);
+  return buf;
+}
+static const char *minText(char *buf, size_t n, unsigned minutes) { snprintf(buf, n, tr("%u menit"), minutes); return buf; }
 
 enum Scr { SC_IDLE, SC_SERVICE, SC_CYCLE, SC_PAY, SC_SUCCESS, SC_RUN, SC_DONE, SC_PIN, SC_SETTINGS, SC_WIFI, SC_EDIT, SC_OTA, SC_MASK, SC_PHONE, SC_CHECK, SC_OTP, SC_MHOME, SC_RTEST, SC_INFO, SC_WEB, SC_HEALTH, SC_ABOUT, SC_COUNT };
 
@@ -119,12 +133,12 @@ static uint32_t lastActMs = 0;
 static bool busy = false;     // a screen swap is in progress
 static Scr pendingScr = SC_IDLE;                     // the page a running transition is heading to
 
-static const Opt *curOpt() { return (svc ? DRY_OPTS : WASH_OPTS) + pick; }
+static const Opt *curOpt() { return &svcOpts[svc][pick < svcN[svc] ? pick : 0]; }
 static lv_color_t accentCol() { return svc ? C_ORANGE : C_BLUE; }
 
 // ---- background jobs: one wash machine + one dry machine run independently of whatever screen is showing
 enum JobState : uint8_t { JS_FREE, JS_RUN, JS_DONE };      // JS_DONE = finished, clothes not collected yet
-struct Job { JobState st; uint8_t opt; uint32_t startMs, durMs, doneMs; };
+struct Job { JobState st; uint8_t opt; uint32_t startMs, durMs, doneMs; char name[24]; };   // name: kept so a new backend config never renames a running cycle
 static Job jobs[2];                                         // [0] wash, [1] dry
 static bool anyJobRunning() { return jobs[0].st == JS_RUN || jobs[1].st == JS_RUN; }
 
@@ -397,7 +411,6 @@ static void setRelays(bool wash, bool dry) {
   (void)wash; (void)dry;
 }
 
-static const Opt *jobOpt(int k) { return (k ? DRY_OPTS : WASH_OPTS) + jobs[k].opt; }
 static uint32_t jobElapsed(int k, uint32_t now) {
   int32_t d = (int32_t)(now - jobs[k].startMs);          // signed: a start time slightly in the future counts as 0, never as a huge wrap-around
   if (d < 0) return 0;
@@ -448,9 +461,10 @@ static void jobsRestore() {
     char key[3] = { 'j', (char)('0' + k), 0 };
     String v = p.getString(key, "");
     unsigned opt = 0; unsigned long rem = 0;
-    if (sscanf(v.c_str(), "%u,%lu", &opt, &rem) == 2 && opt < 3 && rem > 0 && rem < 8UL * 3600) {
-      const Opt *o = (k ? DRY_OPTS : WASH_OPTS) + opt;
+    if (sscanf(v.c_str(), "%u,%lu", &opt, &rem) == 2 && opt < svcN[k] && rem > 0 && rem < 8UL * 3600) {
+      const Opt *o = &svcOpts[k][opt];
       jobs[k].opt = (uint8_t)opt;
+      strlcpy(jobs[k].name, o->name, sizeof jobs[k].name);
       jobs[k].durMs = o->minutes * secPerMin() * 1000UL;
       if ((uint32_t)rem * 1000UL > jobs[k].durMs) rem = jobs[k].durMs / 1000;       // demo mode toggled meanwhile
       jobs[k].startMs = millis() - (jobs[k].durMs - (uint32_t)rem * 1000UL);
@@ -463,13 +477,15 @@ static void jobsRestore() {
 
 static void jobStart(int k, int opt) {
   if (jobs[k].st == JS_RUN) return;                        // already running: never restart a paid cycle
+  if (opt < 0 || opt >= svcN[k]) opt = 0;
   jobs[k].opt = (uint8_t)opt;
+  strlcpy(jobs[k].name, svcOpts[k][opt].name, sizeof jobs[k].name);
   jobs[k].startMs = millis();
-  jobs[k].durMs = (k ? DRY_OPTS : WASH_OPTS)[opt].minutes * secPerMin() * 1000UL;
+  jobs[k].durMs = svcOpts[k][opt].minutes * secPerMin() * 1000UL;
   jobs[k].st = JS_RUN;
   jobSave(k, millis());
   jobsApplyRelays();
-  Serial.printf("JOB %s start: %s, %lu s\n", k ? "dry" : "wash", jobOpt(k)->name, (unsigned long)(jobs[k].durMs / 1000));
+  Serial.printf("JOB %s start: %s, %lu s\n", k ? "dry" : "wash", jobs[k].name, (unsigned long)(jobs[k].durMs / 1000));
 }
 
 // Runs from the 100 ms app timer, before any screen logic, so cycle timing never depends on the UI.
@@ -1551,16 +1567,34 @@ static lv_obj_t *buildIdle() {
 }
 
 // ============================== SCREEN: SERVICE ==============================
-static lv_obj_t *svcBadge[2], *svcBadgeL[2];
+// Two big cards (wash, dry). Each one that has a cycle running or finished carries a badge with the countdown, so the
+// customer can see both machines at a glance and start the other one while the first is still running.
+static lv_obj_t *svcBadge[2], *svcStat[2], *svcTime[2], *svcBar[2], *svcDot[2], *svcCta[2];
 
 static void svcBadgeUpdate(uint32_t now) {
   for (int k = 0; k < 2; k++) {
-    if (jobs[k].st == JS_FREE) { lv_obj_add_flag(svcBadge[k], LV_OBJ_FLAG_HIDDEN); continue; }
-    char t[24];
-    if (jobs[k].st == JS_RUN) { int r = jobRemainSec(k, now); snprintf(t, sizeof t, "Berjalan %02d:%02d", r / 60, r % 60); }
-    else snprintf(t, sizeof t, "Selesai · ambil");
-    lv_label_set_text(svcBadgeL[k], t);
-    lv_obj_center(svcBadgeL[k]);
+    if (!svcBadge[k]) continue;
+    if (jobs[k].st == JS_FREE) { lv_obj_add_flag(svcBadge[k], LV_OBJ_FLAG_HIDDEN); lv_obj_clear_flag(svcCta[k], LV_OBJ_FLAG_HIDDEN); continue; }
+    lv_obj_add_flag(svcCta[k], LV_OBJ_FLAG_HIDDEN);
+    bool run = jobs[k].st == JS_RUN;
+    lv_obj_set_style_bg_color(svcBadge[k], run ? C_NAVY : C_MINT, 0);
+    lv_obj_set_style_text_color(svcStat[k], run ? C_WHITE : C_NAVY, 0);
+    lv_obj_set_style_text_color(svcTime[k], C_WHITE, 0);                              // set directly: the badge stays dark in the light theme too
+    if (run) {
+      int r = jobRemainSec(k, now);
+      char t[12];
+      snprintf(t, sizeof t, "%02d:%02d", r / 60, r % 60);
+      lv_label_set_text(svcTime[k], t);
+      lv_label_set_text(svcStat[k], "Berjalan");
+      lv_bar_set_value(svcBar[k], (int32_t)(jobElapsed(k, now) * 1000ULL / (jobs[k].durMs ? jobs[k].durMs : 1)), LV_ANIM_OFF);
+      lv_obj_clear_flag(svcBar[k], LV_OBJ_FLAG_HIDDEN);
+      lv_obj_clear_flag(svcDot[k], LV_OBJ_FLAG_HIDDEN);
+    } else {
+      lv_label_set_text(svcTime[k], "");
+      lv_label_set_text(svcStat[k], "Selesai · ambil");
+      lv_obj_add_flag(svcBar[k], LV_OBJ_FLAG_HIDDEN);
+      lv_obj_add_flag(svcDot[k], LV_OBJ_FLAG_HIDDEN);
+    }
     lv_obj_clear_flag(svcBadge[k], LV_OBJ_FLAG_HIDDEN);
   }
 }
@@ -1568,7 +1602,7 @@ static void svcBadgeUpdate(uint32_t now) {
 static void evtService(lv_event_t *e) {
   int k = (int)(intptr_t)lv_event_get_user_data(e);
   svc = k;
-  pick = 1;
+  pick = 0;
   if (jobs[k].st != JS_FREE) { showScreen(jobs[k].st == JS_RUN ? SC_RUN : SC_DONE); return; }   // machine in use: show its progress
   showScreen(memberActive ? SC_CYCLE : SC_MASK);
 }
@@ -1577,15 +1611,14 @@ static lv_obj_t *buildService() {
   lv_obj_t *s = mkScreen(C_NAVY);
   addBubbles(s, 6, lv_color_hex(0x5CE0D4), 5, 290, 480, 470, 6000, 10000, 10, 26);
   mkHeader(s, SC_IDLE, machineName);
-  mkLblC(s, "Mau diapakan\nhari ini?", &f_fredoka_28, C_WHITE, 62);
 
   for (int i = 0; i < 2; i++) {
     lv_color_t col = i ? C_ORANGE : C_BLUE;
-    int y = 148 + i * 162;
-    lv_obj_t *card = mkClickBox(s, 15, y, 290, 150, col, 28, evtService, (void *)(intptr_t)i);
+    int y = 62 + i * 208, ch = 196;                                                  // 62..258 and 270..466
+    lv_obj_t *card = mkClickBox(s, 15, y, 290, ch, col, 28, evtService, (void *)(intptr_t)i);
     lv_obj_set_style_bg_opa(card, LV_OPA_80, LV_STATE_PRESSED);
-    int g = 96;
-    lv_obj_t *glass = mkDrum(card, 14, 36, g + 8, 4, C_NAVY, i ? lv_color_hex(0xFFF4D6) : lv_color_hex(0xE3FAF7), NULL, 0);
+    int g = 100;
+    lv_obj_t *glass = mkDrum(card, 14, 20, g + 8, 4, C_NAVY, i ? lv_color_hex(0xFFF4D6) : lv_color_hex(0xE3FAF7), NULL, 0);
     if (!i) mkWave(glass, 0, g * 56 / 100, g, g, C_BLUE, 26, 5, 1800);
     addClothes(glass, g, i ? CLOTH_DRY : CLOTH_WASH, i ? 4200 : 5200);
     if (i) {
@@ -1593,114 +1626,97 @@ static lv_obj_t *buildService() {
       addHeat(card, 3, xs, 18, 16, C_WHITE);
     }
     lv_obj_t *nm = mkLbl(card, i ? "Keringkan" : "Cuci", i ? &f_fredoka_28 : &f_fredoka_36, C_NAVY);
-    lv_obj_set_pos(nm, 132, i ? 42 : 36);
-    lv_obj_t *sub = mkLbl(card, i ? "Mulai dari\nRp 10.000" : "Mulai dari\nRp 12.000", &f_nunito_16, C_NAVY);
-    lv_obj_set_pos(sub, 132, 88);
-    svcBadge[i] = mkBox(card, 126, 8, 150, 24, C_NAVY, 12);
-    lv_obj_clear_flag(svcBadge[i], LV_OBJ_FLAG_CLICKABLE);
-    svcBadgeL[i] = mkLbl(svcBadge[i], "", &f_nunito_14, C_WHITE);
+    lv_obj_set_pos(nm, 138, i ? 30 : 24);
+    uint32_t low = 0;
+    for (int j = 0; j < svcN[i]; j++) if (!low || svcOpts[i][j].amount < low) low = svcOpts[i][j].amount;
+    char rp[24], sub[48];
+    snprintf(sub, sizeof sub, tr("Mulai dari\n%s"), rpText(rp, sizeof rp, low));
+    lv_obj_t *sb = mkLbl(card, sub, &f_nunito_16, C_NAVY);
+    lv_obj_set_pos(sb, 138, 76);
+
+    // free machine: an invitation along the bottom of the card; busy machine: the countdown badge in the same place
+    svcCta[i] = mkBox(card, 14, ch - 14 - 40, 262, 40, C_NAVY, 20);
+    lv_obj_set_style_bg_opa(svcCta[i], LV_OPA_20, 0);
+    lv_obj_t *cl = mkLbl(svcCta[i], "Pilih paket", &f_fredoka_20, C_NAVY);
+    lv_obj_center(cl);
+    lv_obj_t *b = mkBox(card, 14, ch - 14 - 40, 262, 40, C_NAVY, 20);
+    lv_obj_clear_flag(b, LV_OBJ_FLAG_CLICKABLE);
+    svcBadge[i] = b;
+    svcDot[i] = mkBox(b, 14, 14, 10, 10, col, LV_RADIUS_CIRCLE);
+    animStart(svcDot[i], bgOpaCb, 70, 255, 600, 0, true, 600);
+    svcStat[i] = mkLbl(b, "", &f_nunito_16, C_WHITE);
+    lv_obj_set_pos(svcStat[i], 32, 9);
+    svcTime[i] = mkLbl(b, "", &f_fredoka_20, C_WHITE);
+    lv_obj_align(svcTime[i], LV_ALIGN_TOP_RIGHT, -16, 6);
+    svcBar[i] = lv_bar_create(b);
+    lv_obj_set_size(svcBar[i], 232, 4);
+    lv_obj_set_pos(svcBar[i], 14, 32);
+    lv_bar_set_range(svcBar[i], 0, 1000);
+    lv_obj_set_style_bg_color(svcBar[i], C_NAVY3, LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(svcBar[i], LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(svcBar[i], col, LV_PART_INDICATOR);
+    lv_obj_set_style_radius(svcBar[i], 2, LV_PART_MAIN);
+    lv_obj_set_style_radius(svcBar[i], 2, LV_PART_INDICATOR);
+    noClick(svcBar[i]);
   }
   svcBadgeUpdate(millis());
   return s;
 }
 
-// ============================== SCREEN: CYCLE ==============================
-static lv_obj_t *cycOpt[3], *cycName[3], *cycDetail[3], *cycPrice[3];
-static lv_obj_t *cycTogW, *cycTogD, *cycTogWL, *cycTogDL, *cycTemp, *cycTotal, *cycMerc, *cycGlow, *cycBulb, *cycPay, *cycPayL;
-static int mercBase = 40;
+// ============================== SCREEN: CYCLE (service selection) ==============================
+// The programs of the chosen machine, with their price and duration. Tapping one goes straight to the QRIS payment.
+static lv_obj_t *cycCard[MAX_OPTS], *cycCap, *cycWarn;
+static int cycReady = -1;
 
-static void mercCb(void *v, int32_t x) {
-  int h = mercBase * 32 / 100 + x;
-  lv_obj_set_height(cycMerc, h);
-  lv_obj_set_y(cycMerc, 46 - h);
+// "Mesin belum siap" while the relay controller does not answer (not in demo mode): never take money for a machine that cannot start
+static void cycReadyRefresh() {
+  int r = controllerReady() ? 1 : 0;
+  if (r == cycReady) return;
+  cycReady = r;
+  if (r) { lv_obj_clear_flag(cycCap, LV_OBJ_FLAG_HIDDEN); lv_obj_add_flag(cycWarn, LV_OBJ_FLAG_HIDDEN); }
+  else   { lv_obj_add_flag(cycCap, LV_OBJ_FLAG_HIDDEN); lv_obj_clear_flag(cycWarn, LV_OBJ_FLAG_HIDDEN); }
+  for (int i = 0; i < svcN[svc]; i++) lv_obj_set_style_opa(cycCard[i], r ? LV_OPA_COVER : LV_OPA_40, 0);
 }
 
-static void refreshCycle() {
-  const Opt *o = svc ? DRY_OPTS : WASH_OPTS;
-  lv_color_t ac = accentCol();
-  for (int i = 0; i < 3; i++) {
-    bool sel = (i == pick);
-    lv_label_set_text(cycName[i], o[i].name);
-    lv_label_set_text(cycDetail[i], o[i].detail);
-    lv_label_set_text(cycPrice[i], o[i].price);
-    lv_obj_set_style_bg_color(cycOpt[i], sel ? C_NAVY3 : C_NAVY2, 0);
-    lv_obj_set_style_border_color(cycOpt[i], ac, 0);
-    lv_obj_set_style_border_width(cycOpt[i], sel ? 3 : 0, 0);
-    lv_obj_align(cycPrice[i], LV_ALIGN_RIGHT_MID, -16, 0);
-  }
-  lv_obj_set_style_bg_color(cycTogW, svc ? C_NAVY2 : C_BLUE, 0);
-  lv_obj_set_style_bg_color(cycTogD, svc ? C_ORANGE : C_NAVY2, 0);
-  lv_obj_set_style_text_color(cycTogWL, svc ? C_TXT : C_NAVY, 0);
-  lv_obj_set_style_text_color(cycTogDL, svc ? C_NAVY : C_TXT, 0);
-  char t[8];
-  snprintf(t, sizeof t, "%u°", o[pick].temp);
-  lv_label_set_text(cycTemp, t);
-  lv_obj_set_style_text_color(cycTemp, g_light ? (svc ? lv_color_hex(0xA86F00) : lv_color_hex(0x0B7C86)) : ac, 0);   // readable on the white light-theme card
-  lv_label_set_text(cycTotal, o[pick].price);
-  lv_obj_align(cycTotal, LV_ALIGN_TOP_RIGHT, -16, 26);
-  lv_obj_set_style_bg_color(cycMerc, ac, 0);
-  lv_obj_set_style_bg_color(cycBulb, ac, 0);
-  lv_obj_set_style_bg_color(cycGlow, ac, 0);
-  lv_obj_set_style_bg_color(cycPay, controllerReady() ? ac : C_NAVY3, 0);
-  mercBase = o[pick].lvl;
+static void evtPick(lv_event_t *e) {
+  if (!controllerReady()) return;
+  pick = (int)(intptr_t)lv_event_get_user_data(e);
+  showScreen(SC_PAY);
 }
-
-static void evtPayGo(lv_event_t *) { if (controllerReady()) showScreen(SC_PAY); }     // never take money for a machine that cannot start
-
-// "Bayar QRIS" is disabled while the relay controller does not answer (not in demo mode)
-static void cycPayRefresh() {
-  static int lastReady = -1;
-  int r = controllerReady();
-  if (r == lastReady) return;
-  lastReady = r;
-  lv_obj_set_style_bg_color(cycPay, r ? accentCol() : C_NAVY3, 0);
-  lv_obj_t *l = lv_obj_get_child(cycPay, 0);
-  lv_label_set_text(l, r ? "Bayar QRIS" : "Mesin belum siap");
-  lv_obj_set_style_text_color(l, r ? C_NAVY : C_MUTED, 0);
-  lv_obj_center(l);
-}
-static void evtPick(lv_event_t *e) { pick = (int)(intptr_t)lv_event_get_user_data(e); refreshCycle(); }
-static void evtMode(lv_event_t *e) { svc = (int)(intptr_t)lv_event_get_user_data(e); refreshCycle(); }
 
 static lv_obj_t *buildCycle() {
   lv_obj_t *s = mkScreen(C_NAVY);
   addBubbles(s, 5, lv_color_hex(0x5CE0D4), 5, 290, 480, 470, 6000, 10000, 10, 24);
   mkHeader(s, SC_SERVICE, machineName);
+  lv_color_t ac = accentCol();
 
-  lv_obj_t *tog = mkBox(s, 50, 60, 220, 44, C_NAVY2, 22);
-  cycTogW = mkClickBox(tog, 4, 4, 104, 36, C_BLUE, 18, evtMode, (void *)(intptr_t)0);
-  cycTogWL = mkLbl(cycTogW, "Cuci", &f_fredoka_20, C_NAVY); lv_obj_center(cycTogWL);
-  cycTogD = mkClickBox(tog, 112, 4, 104, 36, C_NAVY2, 18, evtMode, (void *)(intptr_t)1);
-  cycTogDL = mkLbl(cycTogD, "Keringkan", &f_fredoka_20, C_WHITE); lv_obj_center(cycTogDL);
+  mkLblC(s, svc ? "Pilih paket kering" : "Pilih paket cuci", &f_fredoka_28, C_WHITE, 56);        // 56..92
+  cycCap = mkLblC(s, "Ketuk paket untuk bayar dengan QRIS", &f_nunito_14, C_LIGHT, 94);            // 94..114
+  cycWarn = mkLblC(s, "Mesin belum siap", &f_nunito_14, lv_color_hex(0xFF8A7A), 94);
+  lv_obj_add_flag(cycWarn, LV_OBJ_FLAG_HIDDEN);
 
-  for (int i = 0; i < 3; i++) {
-    cycOpt[i] = mkClickBox(s, 15, 114 + i * 74, 290, 68, C_NAVY2, 20, evtPick, (void *)(intptr_t)i);
-    cycName[i] = mkLbl(cycOpt[i], "", &f_fredoka_20, C_WHITE);
-    lv_obj_set_pos(cycName[i], 16, 8);
-    cycDetail[i] = mkLbl(cycOpt[i], "", &f_nunito_14, C_LIGHT);
-    lv_obj_set_pos(cycDetail[i], 16, 38);
-    cycPrice[i] = mkLbl(cycOpt[i], "", &f_fredoka_20, C_WHITE);
+  int n = svcN[svc] ? svcN[svc] : 1, gap = 10, top = 124, area = 470 - top;
+  int h = (area - (n - 1) * gap) / n;
+  if (h > 104) h = 104;
+  bool big = h >= 96;
+  for (int i = 0; i < svcN[svc]; i++) {
+    const Opt *o = &svcOpts[svc][i];
+    lv_obj_t *c = mkClickBox(s, 15, top + i * (h + gap), 290, h, C_NAVY2, 22, evtPick, (void *)(intptr_t)i);
+    lv_obj_set_style_bg_color(c, C_NAVY3, LV_STATE_PRESSED);
+    lv_obj_set_style_clip_corner(c, true, 0);
+    cycCard[i] = c;
+    mkBox(c, 0, 0, 7, h, ac, 0);                                                                   // accent stripe
+    int top2 = (h - (big ? 70 : 54)) / 2;
+    lv_obj_t *nm = mkLbl(c, o->name, big ? &f_fredoka_28 : &f_fredoka_20, C_WHITE);
+    lv_obj_set_pos(nm, 22, top2);
+    char mt[24], rp[24];
+    lv_obj_t *du = mkLbl(c, minText(mt, sizeof mt, o->minutes), big ? &f_nunito_16 : &f_nunito_14, C_LIGHT);
+    lv_obj_set_pos(du, 22, h - top2 - (big ? 22 : 18));
+    lv_obj_t *pr = mkLbl(c, rpText(rp, sizeof rp, o->amount), big ? &f_fredoka_28 : &f_fredoka_20, ac);
+    lv_obj_align(pr, LV_ALIGN_BOTTOM_RIGHT, -16, -(top2 - (big ? 2 : 0)));
   }
-
-  lv_obj_t *panel = mkBox(s, 15, 340, 290, 130, C_NAVY2, 22);
-  cycGlow = mkBox(panel, 11, 38, 34, 34, C_BLUE, LV_RADIUS_CIRCLE);          // y 38..72
-  animStart(cycGlow, bgOpaCb, 40, 120, 1000, 0, true, 1000);
-  lv_obj_t *tube = mkBox(panel, 22, 10, 12, 38, C_NAVY, 6);                  // y 10..48
-  lv_obj_set_style_border_width(tube, 2, 0);
-  lv_obj_set_style_border_color(tube, C_WHITE, 0);
-  cycMerc = mkBox(panel, 25, 26, 6, 20, C_BLUE, 3);
-  cycBulb = mkBox(panel, 17, 40, 22, 22, C_BLUE, LV_RADIUS_CIRCLE);          // y 40..62
-  lv_obj_set_style_border_width(cycBulb, 2, 0);
-  lv_obj_set_style_border_color(cycBulb, C_WHITE, 0);
-  animStart(cycMerc, mercCb, 0, 4, 900, 0, true, 900);
-
-  cycTemp = mkLbl(panel, "", &f_fredoka_36, C_BLUE);
-  lv_obj_set_pos(cycTemp, 56, 10);
-  lv_obj_t *tl = mkLbl(panel, "Total bayar", &f_nunito_14, C_LIGHT);
-  lv_obj_align(tl, LV_ALIGN_TOP_RIGHT, -16, 8);
-  cycTotal = mkLbl(panel, "", &f_fredoka_28, C_WHITE);
-  cycPay = mkPill(panel, "Bayar QRIS", 16, 76, 258, 48, C_BLUE, C_NAVY, &f_fredoka_20, evtPayGo, NULL);
-  refreshCycle();
+  cycReady = -1;
+  cycReadyRefresh();
   return s;
 }
 
@@ -1721,12 +1737,11 @@ static lv_obj_t *buildPay() {
   addBubbles(s, 5, lv_color_hex(0x5CE0D4), 5, 290, 480, 470, 6000, 10000, 10, 24);
   mkHeader(s, SC_CYCLE, machineName);
 
-  char line[64];
+  char line[80], mt[24], rp[24];
   const Opt *o = curOpt();
-  if (svc) snprintf(line, sizeof line, "Keringkan · %s · %s", tr(o->name), tr(o->detail));
-  else     snprintf(line, sizeof line, "Cuci · %s · %s", tr(o->name), tr(o->detail));
+  snprintf(line, sizeof line, tr(svc ? "Keringkan · %s · %s" : "Cuci · %s · %s"), tr(o->name), minText(mt, sizeof mt, o->minutes));
   mkLblC(s, line, &f_nunito_14, C_LIGHT, 54);
-  mkLblC(s, o->price, &f_fredoka_48, C_WHITE, 76);
+  mkLblC(s, rpText(rp, sizeof rp, o->amount), &f_fredoka_48, C_WHITE, 76);
 
   // white QRIS card
   lv_obj_t *card = mkBox(s, 56, 144, 208, 208, C_WHITE, 18);
@@ -1796,7 +1811,19 @@ static void rippleCb(void *var, int32_t v) {   // v 0..100 -> ring size
 }
 
 static void goRun() { jobStart(svc, pick); showScreen(SC_RUN); }    // payment confirmed: start the cycle, then show its progress
-static void evtStartRun(lv_event_t *) { goRun(); }
+static lv_obj_t *sucCount, *sucBar;
+static int sucLast = -1;
+static void sucBarCb(void *v, int32_t x) { lv_bar_set_value((lv_obj_t *)v, x, LV_ANIM_OFF); }
+// the page shows for SUCCESS_AUTO_MS, then the cycle starts by itself
+static void sucTick(uint32_t now) {
+  uint32_t el = now - payStartMs;
+  int left = el >= SUCCESS_AUTO_MS ? 0 : (int)((SUCCESS_AUTO_MS - el + 999) / 1000);
+  if (left == sucLast) return;
+  sucLast = left;
+  char t[48];
+  snprintf(t, sizeof t, tr(svc ? "Pengeringan dimulai dalam %d detik" : "Pencucian dimulai dalam %d detik"), left);
+  lv_label_set_text(sucCount, t);
+}
 
 static lv_obj_t *buildSuccess() {
   lv_obj_t *s = mkScreen(lv_color_hex(0x0E4A52));
@@ -1830,10 +1857,24 @@ static lv_obj_t *buildSuccess() {
 
   mkLblC(s, "Pembayaran\nberhasil!", &f_fredoka_28, C_WHITE, 250);
   char t[64];
-  snprintf(t, sizeof t, "%s diterima.\nPastikan pintu mesin tertutup rapat.", tr(curOpt()->price));
+  char rp[24];
+  snprintf(t, sizeof t, tr("%s diterima.\nPastikan pintu mesin tertutup rapat."), rpText(rp, sizeof rp, curOpt()->amount));
   mkLblC(s, t, &f_nunito_16, C_LIGHT, 328);
-  mkPill(s, "Mulai sekarang", 30, 400, 260, 60, C_MINT, C_NAVY, &f_fredoka_20, evtStartRun, NULL);
+  sucBar = lv_bar_create(s);                                                          // fills over the 5 s before the machine starts
+  lv_obj_set_size(sucBar, 220, 8);
+  lv_obj_set_pos(sucBar, 50, 412);
+  lv_bar_set_range(sucBar, 0, 1000);
+  lv_obj_set_style_bg_color(sucBar, lv_color_hex(0x1D6B66), LV_PART_MAIN);
+  lv_obj_set_style_bg_opa(sucBar, LV_OPA_COVER, LV_PART_MAIN);
+  lv_obj_set_style_bg_color(sucBar, C_MINT, LV_PART_INDICATOR);
+  lv_obj_set_style_radius(sucBar, 4, LV_PART_MAIN);
+  lv_obj_set_style_radius(sucBar, 4, LV_PART_INDICATOR);
+  noClick(sucBar);
+  animStart(sucBar, sucBarCb, 0, 1000, SUCCESS_AUTO_MS);
+  sucCount = mkLblC(s, "", &f_nunito_16, C_WHITE, 432);
+  sucLast = -1;
   payStartMs = millis();
+  sucTick(payStartMs);
   return s;
 }
 
@@ -1856,11 +1897,7 @@ static lv_obj_t *buildRun() {
   lv_color_t ac = accentCol();
   lv_obj_t *s = mkScreen(dry ? lv_color_hex(0x2A3B38) : C_NAVY);
   addBubbles(s, 5, dry ? lv_color_hex(0xFFC857) : lv_color_hex(0x5CE0D4), 5, 290, 480, 470, 6000, 10000, 10, 24);
-  mkBrand(s, 16);
-  char lock[48];
-  snprintf(lock, sizeof lock, "Terkunci · %s", machineName);
-  lv_obj_t *lt = mkLbl(s, lock, &f_nunito_14, C_LIGHT);
-  lv_obj_align(lt, LV_ALIGN_TOP_RIGHT, -14, 17);
+  mkHeader(s, SC_SERVICE, machineName);                                                  // back to the service page: the other machine can be started meanwhile
 
   runArc = mkArc(s, 40, 52, 240, 10, C_NAVY3, ac);
   lv_obj_set_style_arc_color(runArc, ac, LV_PART_INDICATOR);
@@ -1928,7 +1965,7 @@ static void doneRippleCb(void *var, int32_t v) {
   lv_obj_set_style_border_opa(o, (lv_opa_t)(220 - v * 2), 0);
 }
 static void evtDrySvc(lv_event_t *) {
-  svc = 1; pick = 1;
+  svc = 1; pick = 0;
   showScreen(jobs[1].st == JS_RUN ? SC_RUN : SC_CYCLE);
 }
 
@@ -2735,7 +2772,7 @@ static void infoRefresh() {
   for (int i = 0; i < 8; i++) t[i] = (rl.mask >> (7 - i)) & 1 ? '1' : '0';
   snprintf(t + 8, sizeof t - 8, "  (CH8..CH1)"); infoSet(IR_RLMASK, t);
   for (int k = 0; k < 2; k++) {
-    if (jobs[k].st == JS_RUN) { int r = jobRemainSec(k, now); snprintf(t, sizeof t, "%s · sisa %02d:%02d", tr(jobOpt(k)->name), r / 60, r % 60); }
+    if (jobs[k].st == JS_RUN) { int r = jobRemainSec(k, now); snprintf(t, sizeof t, "%s · sisa %02d:%02d", tr(jobs[k].name), r / 60, r % 60); }
     else if (jobs[k].st == JS_DONE) snprintf(t, sizeof t, "selesai, belum diambil");
     else snprintf(t, sizeof t, "kosong");
     infoSet(k ? IR_JDRY : IR_JWASH, t);
@@ -3182,7 +3219,7 @@ static void appTick(lv_timer_t *) {
       if (now - lastActMs > IDLE_TIMEOUT_MS) showScreen(SC_IDLE);
       break;
     case SC_CYCLE:
-      cycPayRefresh();
+      cycReadyRefresh();
       if (now - lastActMs > IDLE_TIMEOUT_MS) showScreen(SC_IDLE);
       break;
     case SC_MASK:
@@ -3294,6 +3331,7 @@ static void appTick(lv_timer_t *) {
       break;
     }
     case SC_SUCCESS:
+      sucTick(now);
       if (now - payStartMs > SUCCESS_AUTO_MS) goRun();
       break;
     case SC_RUN:
@@ -3318,6 +3356,7 @@ void setup() {
   Serial.printf("FW %s running from %s\n", FW_VERSION, esp_ota_get_running_partition()->label);
   spiffsOk = SPIFFS.begin(true);
   loadCfg();
+  optsDefaults();
   Serial.printf("reset reason: %d\n", (int)esp_reset_reason());
   Serial.printf("language: %s\n", cfg.lang ? "EN" : "ID");
   rlBegin(cfg.machineId, FW_VERSION);

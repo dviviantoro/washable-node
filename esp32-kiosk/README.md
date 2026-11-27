@@ -43,7 +43,8 @@ The same pages in English (the **EN** button on the first page):
 - **First page**: only the "Sentuh untuk mulai" button continues (touching elsewhere does nothing). The header row holds the **ID | EN** toggle, an **"i" information button** (public page with the machine name, operator, Wi-Fi state, firmware version and a three-step how-to; the "i" is green when Wi-Fi is connected, orange when not) and the settings gear.
 - **Two languages**: an **ID | EN** toggle on the first page switches the whole kiosk (all pages, the PC web form and update messages) between Indonesian and English; the choice is saved and survives updates. All texts are in one table (`src/i18n.cpp`, `tr("indonesian text")` returns the English text); to add a language, add a column there.
 - **Customer flow**: Idle -> choose service (Cuci / Keringkan) -> member? -> choose program -> pay with QRIS -> payment success -> washing / drying -> cycle done.
-- **Wash and dry programs** with price, temperature and duration (Hemat / Reguler / Intensif, Hangat / Standar / Kering total).
+- **Wash and dry programs** with price and duration (Hemat / Reguler / Intensif, Hangat / Standar / Kering total). The lists are runtime data (`svcOpts`, up to 4 per machine, set with `optsSet`), so the backend `GET /config` `programs` can replace the built-in defaults; the page lays out any count from 1 to 4. Tapping a program goes straight to the QRIS payment.
+- **Both machines at once**: the service page shows a countdown badge on every machine that is running (or "Selesai · ambil"), the other machine can be ordered while the first one runs, and the progress page has a back arrow to the service page.
 - **QRIS payment page** with a real, scannable QR drawn as crisp vector modules from the QRIS payload, a 5-minute timer and a **demo "anggap sudah dibayar" button**.
 - **Membership** (demo data, see below): phone number, WhatsApp code, points, coupons and vouchers.
 - **Animated UI on every page** (bubbles, waves, tumbling drum, heat, confetti), tuned to run smoothly (20-65 refreshes/s measured on the device).
@@ -64,11 +65,11 @@ flowchart TD
   S --> M{Member?}
   M -- not yet --> A[Ask member] -- no --> C
   A -- yes --> P1[Phone] --> P2[Checking] --> P3[WhatsApp code] --> MH[Member home<br/>points, coupons] --> C
-  M -- yes --> C[Choose program<br/>price, temperature, minutes]
-  C --> Q[Pay with QRIS<br/>5 min timer]
+  M -- yes --> C[Choose program<br/>price, minutes]
+  C -- tap a program --> Q[Pay with QRIS<br/>5 min timer]
   Q -- timeout --> I
   Q -- paid --> OK[Payment success]
-  OK -- Mulai sekarang --> J[[Start cycle job]]
+  OK -- after 5 s --> J[[Start cycle job]]
   J --> R[Progress screen<br/>Mencuci / Membilas / Memeras]
   R -- timer ends --> D[Cycle done]
   D -- Lanjut keringkan --> C
@@ -239,7 +240,7 @@ Frame format: `{json}*CRC16\n` (CRC-16/CCITT-FALSE), for example `{"v":1,"t":"hb
 
 - **Health check**: Settings -> *Kesehatan STM32* runs a check in both directions (10 pings ESP32 -> STM32 with round-trip time, then the STM32 pings the ESP32 10 times, then the controller reports its counters and last restart reason) and shows one verdict (SEHAT / PERHATIAN / GANGGUAN) plus a checklist. Protocol: [docs/relay-protocol.md](../docs/relay-protocol.md#health-check-both-directions). `tools/stm32_sim.py` answers it too.
 - **Status**: Settings -> *Tes relay* (6th row) shows the link state and lets the installer switch each of the 8 channels (20 s safety timer; everything off when you leave the page). The Info card shows "Kontroler relay: terhubung (fw ...)".
-- **Cycles drive the relays**: each cycle keeps its channels on through the controller (re-asserted every 5 s with a 20 s safety `ttl`), the cycle clock pauses while the controller does not confirm them, a running cycle survives a restart, and "Bayar QRIS" is disabled while the controller is offline (not in demo mode). The per-phase table (`WASH_PHASES` / `DRY_PHASES` in `main.cpp`) is still a placeholder (main motor only); see [docs/production-readiness.md](../docs/production-readiness.md).
+- **Cycles drive the relays**: each cycle keeps its channels on through the controller (re-asserted every 5 s with a 20 s safety `ttl`), the cycle clock pauses while the controller does not confirm them, a running cycle survives a restart, and the program list is dimmed ("Mesin belum siap") while the controller is offline (not in demo mode). The per-phase table (`WASH_PHASES` / `DRY_PHASES` in `main.cpp`) is still a placeholder (main motor only); see [docs/production-readiness.md](../docs/production-readiness.md).
 - **STM32 firmware**: [`stm32-relay/`](../stm32-relay/) (PlatformIO, STM32duino, board definition for the WeAct G030F6P6). Relay outputs `PA0, PA1, PA5, PA6, PA7, PA8, PA11, PA12` = channels 1-8 (check against your board before connecting loads), active-high by default (`RELAY_ACTIVE_HIGH`). Build `cd stm32-relay && pio run`, flash with an ST-Link `pio run -t upload`.
 - **Tests without hardware**: `tests/run_host_tests.sh` from the repo root (controller logic, and this firmware's link code against the controller core), and `tools/stm32_sim.py` (pretends to be the STM32 over the ESP32 USB cable).
 
