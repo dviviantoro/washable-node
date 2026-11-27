@@ -164,6 +164,8 @@ static void tapKey(const char *txt) {
   printf("no key '%s'\n", txt);
 }
 
+static void tapPad(int code) { int r = code == 0 ? 3 : (code - 1) / 3, c = code == 0 ? 1 : (code - 1) % 3; tap(20 + c * 98 + 42, 204 + r * 62 + 27); }   // the PIN-style digit pad
+
 // ---- headless checks of the cycle / relay logic (no screenshots): `sim --test`
 static int fails = 0;
 static void check(const char *n, bool ok) { printf("%s %s\n", ok ? "PASS" : "FAIL", n); if (!ok) fails++; }
@@ -320,7 +322,7 @@ int main(int argc, char **argv) {
     go(SC_SETTINGS); openEdit("Kata sandi", wifiHint, wifiPass, sizeof wifiPass, false, true, 0, SC_WIFI, onWifiPass); settle();
     tapKey("ABC"); tapKey("W"); tapKey("a"); tapKey("r"); tapKey("u"); tapKey("n"); tapKey("g"); tapKey("2"); tapKey("0"); tapKey("2"); tapKey("4"); tapKey("1#"); tapKey("!");
     tap(286, 147); shot(dir, "edit-password", 300);                                  // the eye shows what was typed
-    go(SC_SETTINGS); openEdit("PIN admin", "Tepat 6 angka", cfg.pin, 7, true, true, 6, SC_SETTINGS, onCfgSaved); settle(); tapKey("4"); tapKey("2"); shot(dir, "edit-pin", 300);
+    go(SC_SETTINGS); openEdit("PIN admin", "Tepat 6 angka", cfg.pin, 7, true, true, 6, SC_SETTINGS, onCfgSaved); settle(); tapPad(4); tapPad(2); tapPad(7); shot(dir, "edit-pin", 300);
   }
   rl.up = true; rl.helloOk = true; go(SC_RTEST); shot(dir, "relay-test", 500);
   rl.up = true; rl.helloOk = true; strlcpy(rl.fw, "0.1.0", sizeof rl.fw); strlcpy(rl.rst, "power", sizeof rl.rst);

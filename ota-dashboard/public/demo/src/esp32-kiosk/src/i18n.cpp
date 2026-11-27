@@ -31,6 +31,7 @@ static const Tr TABLE[] = {
   { "Pembayaran\nberhasil!", "Payment\nsuccessful!" },
   { "%s diterima.\nPastikan pintu mesin tertutup rapat.", "%s received.\nMake sure the door is closed." },
   { "Pencucian dimulai dalam %d detik", "Wash starts in %d s" }, { "Pengeringan dimulai dalam %d detik", "Drying starts in %d s" },
+  { "Hapus semua", "Clear all" },
   { "Berjalan", "Running" }, { "Pilih paket", "Choose a program" },
   { "Sisa waktu", "Time left" },
   { "Mencuci", "Washing" }, { "Membilas", "Rinsing" }, { "Memeras", "Spinning" }, { "Panas", "Hot" }, { "Dingin", "Cool" },

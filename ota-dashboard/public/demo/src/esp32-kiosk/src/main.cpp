@@ -2021,6 +2021,21 @@ static void evtPinKey(lv_event_t *e) {
   }
 }
 
+// the 3 x 4 digit pad (codes: 0-9 digit, 10 clear, 11 backspace), shared by the PIN page and the number editor
+static void mkNumPad(lv_obj_t *s, int y0, lv_event_cb_t cb) {
+  for (int r = 0; r < 4; r++)
+    for (int c = 0; c < 3; c++) {
+      int code = (r < 3) ? r * 3 + c + 1 : (c == 0 ? 10 : (c == 1 ? 0 : 11));
+      lv_obj_t *b = mkClickBox(s, 20 + c * 98, y0 + r * 62, 84, 54, C_NAVY2, 16, cb, (void *)(intptr_t)code);
+      lv_obj_set_style_bg_color(b, C_NAVY3, LV_STATE_PRESSED);
+      lv_obj_t *l;
+      if (code == 10) l = mkLbl(b, "C", &f_fredoka_20, C_LIGHT);
+      else if (code == 11) l = mkLbl(b, LV_SYMBOL_BACKSPACE, &lv_font_montserrat_20, C_LIGHT);
+      else { char t[2] = { (char)('0' + code), 0 }; l = mkLbl(b, t, &f_fredoka_28, C_WHITE); }
+      lv_obj_center(l);
+    }
+}
+
 static lv_obj_t *buildPin() {
   lv_obj_t *s = mkScreen(C_NAVY);
   mkHeader(s, pinReveal ? SC_INFO : SC_IDLE, NULL);
@@ -2031,17 +2046,7 @@ static lv_obj_t *buildPin() {
   int x0 = (SCREEN_W - (n * 16 + (n - 1) * 14)) / 2;
   for (int i = 0; i < 6; i++) pinDots[i] = mkBox(s, x0 + i * 30, 152, 16, 16, C_NAVY3, LV_RADIUS_CIRCLE);
   pinMsg = mkLblC(s, "", &f_nunito_16, lv_color_hex(0xFF6B6B), 176, 280);              // 176..199
-  for (int r = 0; r < 4; r++)
-    for (int c = 0; c < 3; c++) {
-      int code = (r < 3) ? r * 3 + c + 1 : (c == 0 ? 10 : (c == 1 ? 0 : 11));
-      lv_obj_t *b = mkClickBox(s, 20 + c * 98, 204 + r * 62, 84, 54, C_NAVY2, 16, evtPinKey, (void *)(intptr_t)code);
-      lv_obj_set_style_bg_color(b, C_NAVY3, LV_STATE_PRESSED);
-      lv_obj_t *l;
-      if (code == 10) l = mkLbl(b, "C", &f_fredoka_20, C_LIGHT);
-      else if (code == 11) l = mkLbl(b, LV_SYMBOL_BACKSPACE, &lv_font_montserrat_20, C_LIGHT);
-      else { char t[2] = { (char)('0' + code), 0 }; l = mkLbl(b, t, &f_fredoka_28, C_WHITE); }
-      lv_obj_center(l);
-    }                                                                                 // ends y 444
+  mkNumPad(s, 204, evtPinKey);                                                        // ends y 444
   pinLen = 0; pinBuf[0] = 0;
   pinUpdateDots();
   return s;
@@ -2093,7 +2098,6 @@ static const char *KB_SP[] = {
   "[", "]", "{", "}", "<", ">", "|", "~", "?", "`", "\n",
   "abc", ".", ",", " ", LV_SYMBOL_BACKSPACE, LV_SYMBOL_OK, ""
 };
-static const char *KB_NUM[] = { "1", "2", "3", "\n", "4", "5", "6", "\n", "7", "8", "9", "\n", LV_SYMBOL_BACKSPACE, "0", LV_SYMBOL_OK, "" };
 #define K4 4
 #define KP (KB_POP | 4)
 static const lv_btnmatrix_ctrl_t KB_CTRL_LC[] = {
@@ -2109,7 +2113,6 @@ static const lv_btnmatrix_ctrl_t KB_CTRL_SP[] = {
   KP, KP, KP, KP, KP, KP, KP, KP, KP, KP,
   KB_FN | 6, KP, KP, 12, 6, KB_FN | 8
 };
-static const lv_btnmatrix_ctrl_t KB_CTRL_NUM[] = { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 };   // (the maps are shared by every keyboard; this is the only one)
 
 static void edSave() {
   const char *t = lv_textarea_get_text(edTa);
@@ -2154,6 +2157,16 @@ static void evtKb(lv_event_t *e) {
   }
 }
 static void evtEdSave(lv_event_t *)   { edSave(); }
+static void evtEdLeft(lv_event_t *)   { lv_textarea_cursor_left(edTa); }
+static void evtEdRight(lv_event_t *)  { lv_textarea_cursor_right(edTa); }
+static void evtEdClear(lv_event_t *)  { lv_textarea_set_text(edTa, ""); edRefresh(); }
+static void evtEdPad(lv_event_t *e) {                                        // number editor: 0-9 digit, 10 clear, 11 backspace
+  int k = (int)(intptr_t)lv_event_get_user_data(e);
+  if (k == 10) lv_textarea_set_text(edTa, "");
+  else if (k == 11) lv_textarea_del_char(edTa);
+  else lv_textarea_add_char(edTa, '0' + k);
+  edRefresh();
+}
 static void evtEdEye(lv_event_t *) {
   bool on = lv_textarea_get_password_mode(edTa);
   lv_textarea_set_password_mode(edTa, !on);
@@ -2204,18 +2217,27 @@ static lv_obj_t *buildEdit() {
     lv_obj_center(edEyeLbl);
   }
 
-  const int kbTop = 180;
+  edRefresh();
+  if (ed.number) {                                                           // digits only: the same pad as the PIN page
+    edKb = NULL;
+    mkNumPad(s, 204, evtEdPad);                                              // y 204..444
+    return s;
+  }
+
+  // quick edits above the keyboard: move the cursor, clear everything (y 186..222)
+  mkPill(s, LV_SYMBOL_LEFT, 12, 186, 56, 36, C_NAVY3, C_TXT, &lv_font_montserrat_16, evtEdLeft, NULL);
+  mkPill(s, LV_SYMBOL_RIGHT, 76, 186, 56, 36, C_NAVY3, C_TXT, &lv_font_montserrat_16, evtEdRight, NULL);
+  mkPill(s, "Hapus semua", 140, 186, 168, 36, C_NAVY3, C_TXT, &f_nunito_16, evtEdClear, NULL);
+
   edKb = lv_keyboard_create(s);
   lv_keyboard_set_map(edKb, LV_KEYBOARD_MODE_TEXT_LOWER, KB_LC, KB_CTRL_LC);
   lv_keyboard_set_map(edKb, LV_KEYBOARD_MODE_TEXT_UPPER, KB_UC, KB_CTRL_LC);
   lv_keyboard_set_map(edKb, LV_KEYBOARD_MODE_SPECIAL, KB_SP, KB_CTRL_SP);
-  lv_keyboard_set_map(edKb, LV_KEYBOARD_MODE_NUMBER, KB_NUM, KB_CTRL_NUM);
-  lv_obj_set_size(edKb, SCREEN_W, SCREEN_H - kbTop);
+  lv_obj_set_size(edKb, SCREEN_W, 232);                                         // 5 rows of 42 px: keys about 29 x 42, close to square
   lv_obj_align(edKb, LV_ALIGN_BOTTOM_MID, 0, 0);
   lv_keyboard_set_textarea(edKb, edTa);
   lv_keyboard_set_popovers(edKb, true);
-  lv_keyboard_set_mode(edKb, ed.number ? LV_KEYBOARD_MODE_NUMBER
-                         : (!ed.secret && !ed.target[0]) ? LV_KEYBOARD_MODE_TEXT_UPPER : LV_KEYBOARD_MODE_TEXT_LOWER);   // a new name starts with a capital
+  lv_keyboard_set_mode(edKb, (!ed.secret && !ed.target[0]) ? LV_KEYBOARD_MODE_TEXT_UPPER : LV_KEYBOARD_MODE_TEXT_LOWER);   // a new name starts with a capital
   lv_obj_set_style_bg_color(edKb, C_NAVY, 0);
   lv_obj_set_style_border_width(edKb, 0, 0);
   lv_obj_set_style_pad_all(edKb, 3, 0);
@@ -2229,7 +2251,6 @@ static lv_obj_t *buildEdit() {
   lv_obj_set_style_shadow_width(edKb, 0, LV_PART_ITEMS);
   lv_obj_set_style_bg_color(edKb, C_BLUE, (lv_style_selector_t)LV_PART_ITEMS | LV_STATE_PRESSED);
   lv_obj_add_event_cb(edKb, evtKb, LV_EVENT_ALL, NULL);
-  edRefresh();
   return s;
 }
 
