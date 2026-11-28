@@ -10,8 +10,9 @@ import { ActivityPanel } from "./ActivityPanel";
 import { StudioPanel } from "./StudioPanel";
 import { PreviewPanel } from "./PreviewPanel";
 import { BackendTesterPanel } from "./BackendTesterPanel";
+import { FlashPanel } from "./FlashPanel";
 
-type Tab = "overview" | "nodes" | "releases" | "code" | "preview" | "backend" | "activity";
+type Tab = "overview" | "nodes" | "releases" | "code" | "preview" | "backend" | "flash" | "activity";
 const TABS: { id: Tab; label: string }[] = [
   { id: "overview", label: "Overview" },
   { id: "nodes", label: "Nodes" },
@@ -19,6 +20,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "code", label: "Code & build" },
   { id: "preview", label: "Kiosk preview" },
   { id: "backend", label: "Backend tester" },
+  { id: "flash", label: "Flash" },
   { id: "activity", label: "Activity" },
 ];
 const TAB_KEY = "washable-ota-tab";
@@ -117,7 +119,7 @@ export function Dashboard({ token, onLogout }: { token: string; onLogout: () => 
       <main className={`page ${tab === "code" || tab === "backend" ? "wide" : ""}`}>
         {error && tab !== "backend" && <p className="alert error" role="alert">{error}</p>}
         {testerSeen && <div hidden={tab !== "backend"}><BackendTesterPanel /></div>}
-        {tab === "backend" ? null : !status ? (
+        {tab === "backend" ? null : tab === "flash" ? <FlashPanel /> : !status ? (
           <p className="muted">Loading…</p>
         ) : (
           <>
