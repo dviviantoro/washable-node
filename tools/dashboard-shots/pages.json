@@ -13,7 +13,7 @@
   {
    "id": "03-overview",
    "title": "Overview tab",
-   "spec": "Top bar (logo, 'Washable OTA', 'server v2.0.0', Sign out) and a tab bar (Overview, Nodes with a pill like 6/8, Releases, Code & build, Kiosk preview, Activity) with Overview active. Four stat tiles: Nodes 8, Online 6, Need attention 2, Updates pending 1 (assigned-but-not-installed; numbers must be consistent with the Fleet list). A 'Fleet' card listing the problem nodes (Kost Mawar problem, Kampus Barat attention, Apartemen Hijau offline, Pasar Baru offline) with their issues, and a 'Kiosk OTA URL' card with the URL https://ota.example.com/ota/manifest.json, a Copy button and explanatory text."
+   "spec": "Top bar (logo, 'Washable OTA', 'server v2.0.0', Sign out) and a tab bar (Overview, Nodes with a pill like 6/8, Releases, Device, Backend tester, Activity) with Overview active. Four stat tiles: Nodes 8, Online 6, Need attention 2, Updates pending 1 (assigned-but-not-installed; numbers must be consistent with the Fleet list). A 'Fleet' card listing the problem nodes (Kost Mawar problem, Kampus Barat attention, Apartemen Hijau offline, Pasar Baru offline) with their issues, and a 'Kiosk OTA URL' card with the URL https://ota.example.com/ota/manifest.json, a Copy button and explanatory text."
   },
   {
    "id": "04-nodes",

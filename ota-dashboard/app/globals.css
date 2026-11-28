@@ -333,3 +333,43 @@ button.link:hover { text-decoration: underline; }
 .flash-steps strong { color: var(--text); }
 .flash-details summary { cursor: pointer; }
 .flash-details ul { margin: 6px 0; padding-left: 20px; }
+
+/* Device tab (components/DevicePanel.tsx): Node-RED style block diagram */
+.dv-card { display: grid; gap: 12px; }
+.dv-scroll { overflow-x: auto; margin: 0 -4px; padding: 0 4px; }
+.dv-svg { display: block; width: 100%; min-width: 760px; height: auto; font-family: inherit; }
+.dv-box { fill: var(--surface); stroke: var(--border); stroke-width: 1.5; }
+.dv-stripe { fill: var(--c); }
+.dv-node { cursor: pointer; outline: none; }
+.dv-node:hover .dv-box { stroke: var(--c); }
+.dv-node.on .dv-box, .dv-node:focus-visible .dv-box { stroke: var(--c); stroke-width: 2.5; fill: color-mix(in srgb, var(--c) 9%, var(--surface)); }
+.dv-node.planned .dv-box { stroke-dasharray: 6 4; }
+.dv-title { fill: var(--text); font-size: 14.5px; font-weight: 650; }
+.dv-sub { fill: var(--muted); font-size: 12.5px; }
+.dv-port { fill: var(--surface); stroke: var(--c); stroke-width: 2; }
+.dv-wire { color: var(--muted); }
+.dv-wire-bg { fill: none; stroke: transparent; }
+.dv-wire-line { fill: none; stroke: currentColor; stroke-width: 2; opacity: 0.7; }
+.dv-wire.dashed .dv-wire-line { stroke-dasharray: 6 5; }
+.dv-wire.on { color: var(--accent); }
+.dv-wire.on .dv-wire-line { opacity: 1; stroke-width: 3; }
+.dv-wire-hit { fill: none; stroke: transparent; stroke-width: 16; cursor: pointer; outline: none; }
+.dv-wire-hit:focus-visible { stroke: color-mix(in srgb, var(--accent) 25%, transparent); }
+.dv-wire-label { fill: var(--muted); font-size: 12px; stroke: var(--surface); stroke-width: 5px; paint-order: stroke; stroke-linejoin: round; }
+.dv-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.dv-chip { border: 1px solid var(--border); background: transparent; color: var(--text); border-radius: 999px; padding: 4px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+.dv-chip:hover { border-color: var(--accent); }
+.dv-chip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.dv-facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; font-size: 14px; }
+.dv-facts dt { color: var(--muted); }
+.dv-facts dd { margin: 0; min-width: 0; }
+.dv-facts code { margin-right: 4px; }
+.dv-h3 { margin: 4px 0 0; font-size: 14px; }
+.dv-list { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: 14px; }
+.dv-table { overflow-x: auto; }
+.dv-table table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+.dv-table th { text-align: left; color: var(--muted); font-weight: 600; padding: 6px 10px 6px 0; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.dv-table td { padding: 6px 10px 6px 0; border-bottom: 1px solid var(--border); vertical-align: top; }
+.dv-adv > summary { cursor: pointer; display: flex; gap: 10px; flex-wrap: wrap; align-items: baseline; }
+.dv-adv-body { margin-top: 14px; }
+@media (max-width: 560px) { .dv-facts { grid-template-columns: 1fr; gap: 0; } .dv-facts dd { margin-bottom: 8px; } }

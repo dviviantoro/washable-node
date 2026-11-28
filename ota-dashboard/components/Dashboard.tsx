@@ -7,20 +7,16 @@ import { NodesPanel } from "./NodesPanel";
 import { UploadPanel } from "./UploadPanel";
 import { ReleasesPanel } from "./ReleasesPanel";
 import { ActivityPanel } from "./ActivityPanel";
-import { StudioPanel } from "./StudioPanel";
-import { PreviewPanel } from "./PreviewPanel";
+import { DevicePanel } from "./DevicePanel";
 import { BackendTesterPanel } from "./BackendTesterPanel";
-import { FlashPanel } from "./FlashPanel";
 
-type Tab = "overview" | "nodes" | "releases" | "code" | "preview" | "backend" | "flash" | "activity";
+type Tab = "overview" | "nodes" | "releases" | "device" | "backend" | "activity";
 const TABS: { id: Tab; label: string }[] = [
   { id: "overview", label: "Overview" },
   { id: "nodes", label: "Nodes" },
   { id: "releases", label: "Releases" },
-  { id: "code", label: "Code & build" },
-  { id: "preview", label: "Kiosk preview" },
+  { id: "device", label: "Device" },
   { id: "backend", label: "Backend tester" },
-  { id: "flash", label: "Flash" },
   { id: "activity", label: "Activity" },
 ];
 const TAB_KEY = "washable-ota-tab";
@@ -43,8 +39,9 @@ export function Dashboard({ token, onLogout }: { token: string; onLogout: () => 
   }, []);
   useEffect(() => {
     try {
-      const t = window.localStorage.getItem(TAB_KEY) as Tab | null;
-      if (t && TABS.some((x) => x.id === t)) { setTabState(t); if (t === "backend") setTesterSeen(true); }
+      let t = window.localStorage.getItem(TAB_KEY) as string | null;
+      if (t === "code" || t === "preview" || t === "flash") t = "device";   // these three tabs became one
+      if (t && TABS.some((x) => x.id === t)) { setTabState(t as Tab); if (t === "backend") setTesterSeen(true); }
     } catch { /* ignore */ }
   }, []);
 
@@ -105,7 +102,7 @@ export function Dashboard({ token, onLogout }: { token: string; onLogout: () => 
       </header>
       {demo && (
         <p className="demo-banner" role="note">
-          <strong>Demo mode</strong> — sample data, nothing is sent to a server. Assign updates, edit code, build and open the kiosk preview freely; a reload resets everything.
+          <strong>Demo mode</strong> — sample data, nothing is sent to a server. Assign updates, explore the device view, try the kiosk preview and the code editor freely; a reload resets everything.
         </p>
       )}
       <nav className="tabs" aria-label="Sections">
@@ -116,10 +113,10 @@ export function Dashboard({ token, onLogout }: { token: string; onLogout: () => 
           </button>
         ))}
       </nav>
-      <main className={`page ${tab === "code" || tab === "backend" ? "wide" : ""}`}>
+      <main className={`page ${tab === "device" || tab === "backend" ? "wide" : ""}`}>
         {error && tab !== "backend" && <p className="alert error" role="alert">{error}</p>}
         {testerSeen && <div hidden={tab !== "backend"}><BackendTesterPanel /></div>}
-        {tab === "backend" ? null : tab === "flash" ? <FlashPanel /> : !status ? (
+        {tab === "backend" ? null : tab === "device" ? <DevicePanel token={token} releases={releases} onReleased={refresh} onUnauthorized={onLogout} onOpenTab={setTab} /> : !status ? (
           <p className="muted">Loading…</p>
         ) : (
           <>
@@ -136,8 +133,6 @@ export function Dashboard({ token, onLogout }: { token: string; onLogout: () => 
                 <UploadPanel token={token} status={status} releases={releases} onDone={refresh} onUnauthorized={onLogout} />
               </>
             )}
-            {tab === "code" && <StudioPanel token={token} releases={releases} onReleased={refresh} onUnauthorized={onLogout} onStudioChanged={() => {}} />}
-            {tab === "preview" && <PreviewPanel token={token} onUnauthorized={onLogout} onStudioChanged={() => {}} />}
             {tab === "activity" && <ActivityPanel events={events} activity={activity} nodes={nodes} />}
           </>
         )}

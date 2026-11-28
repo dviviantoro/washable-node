@@ -110,12 +110,12 @@ curl -sI https://<tunnel-host>/ota/firmware.bin | grep -i content-length
 
 ## Code, build and preview
 
-The dashboard's **Code & build** tab edits a **private copy** of the firmware on this machine, never your git checkout.
+The dashboard's **Device → Advanced** section (the old Code & build tab) edits a **private copy** of the firmware on this machine, never your git checkout.
 
 - `<DATA_DIR>/workspace` is seeded once from `REPO_DIR` (`esp32-kiosk/`, `shared/`, `tools/sim/`); `<DATA_DIR>/workspace-base` keeps the pristine editable files so the editor can show a diff, revert a file, and export `GET /api/workspace/patch` (apply it in the repo with `git apply`). *Reset all* re-copies the repo.
 - Only `.c .cpp .h .hpp` files under `esp32-kiosk/src`, `esp32-kiosk/include` and `shared/relay_proto` are readable/writable through the API (no `..`, no symlinks, 512 KB max). `platformio.ini` and library scripts are not editable because PlatformIO runs them during a build.
 - **Build** runs `pio run -j 2` in the copy (one heavy job at a time, 4 MB log cap, cancelable). The first build downloads the ESP32 toolchain (about 1 GB). A successful build is validated like an upload and can be turned into a release with one click; set `FW_VERSION` in `src/version.h` first (it must be higher than what the kiosks run).
-- **Kiosk preview**: `scripts/preview-build.sh` compiles the real `main.cpp` + LVGL with Emscripten (`tools/sim/web_main.cpp` is the harness, the same stubs as `tools/sim/screenshots.sh`) to a single `sim.js`. The dashboard runs it on a canvas and feeds mouse input in as touch. Payments and the relay controller are emulated.
+- **Kiosk preview** (Device tab, Display block): `scripts/preview-build.sh` compiles the real `main.cpp` + LVGL with Emscripten (`tools/sim/web_main.cpp` is the harness, the same stubs as `tools/sim/screenshots.sh`) to a single `sim.js`. The dashboard runs it on a canvas and feeds mouse input in as touch. Payments and the relay controller are emulated.
 
 Install the toolchains once (they live under `<DATA_DIR>/tools`, which is git-ignored):
 

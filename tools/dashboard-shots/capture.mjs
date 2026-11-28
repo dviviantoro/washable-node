@@ -50,8 +50,15 @@ async function login(page) {
   await page.waitForSelector("nav.tabs", { timeout: 30000 });
 }
 
+// "Code & build" and "Kiosk preview" are no longer tabs: both live in the Device tab (code editor under "Advanced", preview under the Display block)
 const tab = async (page, label) => {
-  await page.locator("nav.tabs button", { hasText: label }).click();
+  const inDevice = label === "Code & build" || label === "Kiosk preview";
+  await page.locator("nav.tabs button", { hasText: inDevice ? "Device" : label }).click();
+  if (label === "Code & build") {
+    if (!(await page.locator("details.dv-adv[open]").count())) await page.locator("details.dv-adv > summary").click();
+  } else if (label === "Kiosk preview") {
+    await page.locator(".dv-chip", { hasText: "Display" }).click();
+  }
   await page.waitForTimeout(400);
 };
 

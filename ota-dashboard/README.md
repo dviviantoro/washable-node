@@ -7,9 +7,7 @@ Admin UI for [`ota-server`](../ota-server/README.md). Next.js 15 (static page, e
 | Overview | fleet counts (online, need attention, updates pending), problems at a glance, the kiosk OTA URL |
 | Nodes | every kiosk that reported in: status, firmware, activity, Wi-Fi, uptime, last seen; click one for health details and its timeline; tick nodes and **send a release to only those** (there is no "all kiosks" button) |
 | Releases | stored firmware images, download/delete, manual `.bin` upload |
-| Code & build | Monaco editor on a private copy of the firmware source, diff against the repo, **PlatformIO build** with a live log, one click to add the result to Releases |
-| Kiosk preview | the real kiosk UI compiled to WebAssembly from your edited code, clickable in the browser (screens, language, theme, fast-forward a cycle) |
-| Flash | put the kiosk firmware on a board over USB straight from Chrome or Edge (Web Serial, ESP Web Tools); no server involved, also works in demo mode |
+| Device | the whole kiosk hardware as a Node-RED style block diagram (display, ESP32, UART link, STM32, relays, OTA, backend) with pins and safety rules per block; the display block opens the live **kiosk preview** (the real UI compiled to WebAssembly), the USB block the browser **flasher**, and a collapsed **Advanced** section holds the code editor (Monaco, diff, PlatformIO build, add to Releases) |
 | Activity | fleet timeline (reboots, crashes, firmware changes, downloads) and raw requests |
 
 The browser talks **directly** to the backend (through the Cloudflare tunnel), so firmware uploads never pass through a Vercel function
@@ -63,15 +61,15 @@ They are regenerated with [`tools/dashboard-shots/run.sh`](../tools/dashboard-sh
 
 ## Uploading a release
 
-Either build it in the **Code & build** tab (set `FW_VERSION` in `version.h`, **Build firmware**, **Add to releases**), or upload a file in **Releases**:
+Either build it in the **Device** tab under *Advanced* (set `FW_VERSION` in `version.h`, **Build firmware**, **Add to releases**), or upload a file in **Releases**:
 `python3 tools/release.py 1.3.0` (or `pio run -d esp32-kiosk`) writes `dist/firmware.bin`; the browser checks it (size, ESP32 header, checksum, embedded OTA client and version) and the server checks again.
 Then open **Nodes**, tick the kiosks that should get it, pick the release and **Send to selected**. Each of them installs it on its own during the night window (01:00-05:00 WIB) when idle, and the node row turns to "installed" when its heartbeat reports the new version.
 
 Nodes need firmware **1.3.0 or newer** (device ID + heartbeat). Flash it once over USB; older kiosks are not listed and cannot be targeted.
 
-## Flash (tab)
+## Flash (Device tab, USB block)
 
-The **Flash** tab writes the firmware to an ESP32-3248S035 over USB from the browser (Chrome or Edge on a computer, https or localhost; Firefox, Safari and phones have no Web Serial). It uses [ESP Web Tools](https://github.com/esphome/esp-web-tools), bundled and pinned in `package.json`, so nothing loads from a CDN, and it needs no server.
+The **USB** block of the **Device** tab writes the firmware to an ESP32-3248S035 over USB from the browser (Chrome or Edge on a computer, https or localhost; Firefox, Safari and phones have no Web Serial). It uses [ESP Web Tools](https://github.com/esphome/esp-web-tools), bundled and pinned in `package.json`, so nothing loads from a CDN, and it needs no server.
 
 The files it flashes are committed in `public/flash/` (`bootloader`, `partitions`, `boot_app0`, `firmware`, `manifest.json`, `SHA256SUMS`) because Vercel has no PlatformIO. Refresh them after a firmware change with:
 

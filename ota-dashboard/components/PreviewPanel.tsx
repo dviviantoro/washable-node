@@ -166,10 +166,10 @@ export function PreviewPanel({ token, onUnauthorized, onStudioChanged }: { token
           </div>
         </div>
         <p className="muted small">
-          This is the real kiosk UI code (LVGL, the same <code>main.cpp</code> as the firmware) compiled to WebAssembly from the <b>saved</b> files in the Code tab, running in your browser. Click and drag on the screen like a touch panel.
+          This is the real kiosk UI code (LVGL, the same <code>main.cpp</code> as the firmware) compiled to WebAssembly from the <b>saved</b> files in the Advanced code editor (Device tab), running in your browser. Click and drag on the screen like a touch panel.
           Payments and the relay controller are emulated.
         </p>
-        {isDemoToken(token) && <p className="alert warn small">Demo: this is a pre-built copy of the kiosk that ships with the dashboard. Edits in the Code tab do not change it, and “Rebuild” only simulates a build.</p>}
+        {isDemoToken(token) && <p className="alert warn small">Demo: this is a pre-built copy of the kiosk that ships with the dashboard. Edits in the code editor do not change it, and “Rebuild” only simulates a build.</p>}
         {other && <p className="alert warn">A {studio!.busy!.kind} build is running; wait for it to finish.</p>}
         {studio && !studio.toolchain.emsdk && <p className="alert error">Emscripten is not installed on the server.</p>}
         {error && <p className="alert error" role="alert">{error}</p>}
