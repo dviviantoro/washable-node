@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Host-side test of the STM32 protocol core: python3 stm32-relay/test/test_controller.py"""
+"""Host-side test of the relay controller protocol core: python3 promini-relay/test/test_controller.py"""
 import json, pathlib, subprocess, sys
 
 here = pathlib.Path(__file__).resolve().parent
-root = here.parents[1]                     # repo root (stm32-relay/test -> stm32-relay -> repo)
+root = here.parents[1]                     # repo root (promini-relay/test -> promini-relay -> repo)
 binpath = here / "host_test_bin"
 subprocess.run(["c++", "-std=c++11", "-Wall", "-Wextra", "-I", str(root / "shared" / "relay_proto"),
                 str(here / "host_main.cpp"), "-o", str(binpath)], check=True)
@@ -55,7 +55,7 @@ check("hello -> ack with fw/relays", len(r) == 1 and r[0]["t"] == "ack" and r[0]
 
 # 2b. health check, both directions
 out = run([(100, HELLO), (200, frame('{"v":1,"t":"ping","n":7}'))]); r = tx(out)
-check("ESP32->STM32 ping answered with the same number", any(x.get("t") == "pong" and x.get("n") == 7 for x in r), r)
+check("ESP32->relay controller ping answered with the same number", any(x.get("t") == "pong" and x.get("n") == 7 for x in r), r)
 out = run([(100, HELLO), (300, frame('{"v":1,"id":5,"t":"cmd","op":"health"}'))]); r = tx(out)
 h = [x for x in r if x.get("id") == 5]
 check("health reply has counters", h and h[0]["rx"] == 2 and h[0]["bad"] == 0 and h[0]["rst"] == "iwdg" and "vdd" in h[0] and "temp" in h[0], r)
@@ -66,7 +66,7 @@ ev += [(2100, frame('{"v":1,"t":"hb","seq":1}')), (2200, None)]
 r = tx(run(ev))
 pings = [x["n"] for x in r if x.get("t") == "ping"]
 st = [x for x in r if x.get("e") == "selftest"]
-check("STM32->ESP32 self-test sends 10 pings", pings == list(range(1, 11)), pings)
+check("relay controller->ESP32 self-test sends 10 pings", pings == list(range(1, 11)), pings)
 check("self-test result: 10/10 ok, rtt ~20 ms", st and st[0]["ok"] == 10 and st[0]["n"] == 10 and 15 <= st[0]["rtt"] <= 25, st)
 ev2 = [(100, HELLO), (1000, frame('{"v":1,"id":6,"t":"cmd","op":"selftest","n":5}'))]
 for k in range(1, 6):                                   # pings 1..5; only 1 and 3 are answered

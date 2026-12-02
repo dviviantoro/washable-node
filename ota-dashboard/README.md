@@ -7,7 +7,7 @@ Admin UI for [`ota-server`](../ota-server/README.md). Next.js 15 (static page, e
 | Overview | fleet counts (online, need attention, updates pending), problems at a glance, the kiosk OTA URL |
 | Nodes | every kiosk that reported in: status, firmware, activity, Wi-Fi, uptime, last seen; click one for health details and its timeline; tick nodes and **send a release to only those** (there is no "all kiosks" button) |
 | Releases | stored firmware images, download/delete, manual `.bin` upload |
-| Device | the whole kiosk hardware as a Node-RED style block diagram (display, ESP32, UART link, STM32, relays, OTA, backend) with pins and safety rules per block; the display block opens the live **kiosk preview** (the real UI compiled to WebAssembly), the USB block the browser **flasher**, and a collapsed **Advanced** section holds the code editor (Monaco, diff, PlatformIO build, add to Releases) |
+| Device | the whole kiosk hardware as a Node-RED style block diagram (display, ESP32, UART link, Arduino Pro Mini, relays, OTA, backend) with pins and safety rules per block; the display block opens the live **kiosk preview** (the real UI compiled to WebAssembly), the USB block the browser **flasher**, and a collapsed **Advanced** section holds the code editor (Monaco, diff, PlatformIO build, add to Releases) |
 | Activity | fleet timeline (reboots, crashes, firmware changes, downloads) and raw requests |
 
 The browser talks **directly** to the backend (through the Cloudflare tunnel), so firmware uploads never pass through a Vercel function

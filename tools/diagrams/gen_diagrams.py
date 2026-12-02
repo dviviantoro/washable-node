@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates docs/img/stm32-board-pinout.svg and docs/img/wiring.svg (schematic drawings, stdlib only).
+"""Generates docs/img/promini-board-pinout.svg and docs/img/wiring.svg (schematic drawings, stdlib only).
 Run from the repo root: python3 tools/diagrams/gen_diagrams.py"""
 import pathlib
 OUT = pathlib.Path(__file__).resolve().parents[2] / "docs" / "img"
@@ -30,41 +30,41 @@ def line(x1, y1, x2, y2, col, w=3, dash=""):
 def wire(pts, col, w=3):
     return f'<path d="M{" L".join(f"{x} {y}" for x, y in pts)}" stroke="{col}" stroke-width="{w}" fill="none" stroke-linejoin="round" stroke-linecap="round"/>'
 
-# ------------------------------------------------------------------ STM32 board pinout
-def stm32():
+# ------------------------------------------------------------------ Arduino Pro Mini pinout
+def promini():
     W, H = 760, 680
     s = [head(W, H)]
-    s.append(txt(W / 2, 34, "WeAct STM32G030 Core Board - pins used by washable", "t", "middle"))
-    s.append(txt(W / 2, 54, "schematic, top view (USB-less board, powered from 5V or 3V3). Check the silkscreen of your board before wiring.", "s", "middle"))
+    s.append(txt(W / 2, 34, "Arduino Pro Mini (3.3 V / 8 MHz) - pins used by washable", "t", "middle"))
+    s.append(txt(W / 2, 54, "schematic, top view (ATmega328P). Pin order differs between clones: check the silkscreen of your board before wiring.", "s", "middle"))
     bx, by, bw, bh = 290, 150, 180, 470
     s.append(box(bx, by, bw, bh, "#0B1A33", "#2B73B0", 14))
-    # SWD header on top
-    s.append(box(bx + 20, by - 38, bw - 40, 36, "#16315C", "#3F6AA8", 6))
-    for i, n in enumerate(["GND", "CLK", "DIO", "3V3"]):
-        x = bx + 38 + i * 35
-        s.append(f'<circle cx="{x}" cy="{by - 20}" r="5" fill="#E8C468"/>')
+    # FTDI programming header on top
+    s.append(box(bx + 10, by - 38, bw - 20, 36, "#16315C", "#3F6AA8", 6))
+    for i, n in enumerate(["DTR", "RXI", "TXO", "VCC", "GND", "GND"]):
+        x = bx + 28 + i * 25
+        s.append(f'<circle cx="{x}" cy="{by - 20}" r="4.5" fill="#E8C468"/>')
         s.append(txt(x, by - 44, n, "s", "middle"))
-    s.append(txt(bx + bw / 2, by - 62, "SWD (ST-Link): PA13 / PA14", "s", "middle", PUR))
-    # chip + buttons
+    s.append(txt(bx + bw / 2, by - 62, "FTDI header: 3.3 V USB-serial adapter (upload)", "s", "middle", PUR))
+    # chip + button
     s.append(box(bx + 62, by + 150, 56, 70, "#222B3F", "#566", 4))
-    s.append(txt(bx + 90, by + 190, "G030", "s", "middle"))
-    s.append(txt(bx + 90, by + 204, "F6P6", "s", "middle"))
-    s.append(box(bx + 68, by + 250, 44, 30, "#222B3F", "#566", 6)); s.append(txt(bx + 90, by + 269, "NRST", "s", "middle"))
+    s.append(txt(bx + 90, by + 190, "ATmega", "s", "middle"))
+    s.append(txt(bx + 90, by + 204, "328P", "s", "middle"))
+    s.append(box(bx + 68, by + 250, 44, 30, "#222B3F", "#566", 6)); s.append(txt(bx + 90, by + 269, "RESET", "s", "middle"))
     s.append(f'<circle cx="{bx + 120}" cy="{by + 124}" r="6" fill="{BLUE}"/>')
-    s.append(txt(bx + 90, by + 120, "LED", "s", "end")); s.append(txt(bx + 90, by + 132, "PA4", "s", "end"))
-    left = [("B7", "", GREY), ("C14", "", GREY), ("C15", "", GREY), ("3V3", "3.3 V out (logic)", RED), ("GND", "GND", "#999"), ("NRST", "reset", GREY),
-            ("A0", "CH1 -> relay IN1", BLUE), ("A1", "CH2 -> relay IN2", BLUE),
-            ("A2", "USART2 TX -> ESP32 GPIO3 (RX)", TEAL), ("A3", "USART2 RX <- ESP32 GPIO1 (TX)", TEAL)]
-    right = [("B6", "", GREY), ("A12", "CH8 -> relay IN8", ORANGE), ("A11", "CH7 -> relay IN7", ORANGE), ("A8", "CH6 -> relay IN6", ORANGE),
-             ("A7", "CH5 -> relay IN5", ORANGE), ("A6", "CH4 -> relay IN4", BLUE), ("A5", "CH3 -> relay IN3", BLUE),
-             ("A4", "on-board blue LED (free)", GREY), ("5V", "5 V in (shared with ESP32 VIN)", RED), ("GND", "GND (common with ESP32 + relay board)", "#999")]
+    s.append(txt(bx + 90, by + 120, "LED", "s", "end")); s.append(txt(bx + 90, by + 132, "D13", "s", "end"))
+    left = [("TXO", "D1 (TX) -> ESP32 GPIO3 (RX)", TEAL), ("RXI", "D0 (RX) <- ESP32 GPIO1 (TX)", TEAL), ("RST", "reset", GREY), ("GND", "GND (common with ESP32 + relay board)", "#999"),
+            ("D2", "CH1 -> relay IN1", BLUE), ("D3", "CH2 -> relay IN2", BLUE), ("D4", "CH3 -> relay IN3", BLUE), ("D5", "CH4 -> relay IN4", BLUE),
+            ("D6", "CH5 -> relay IN5", ORANGE), ("D7", "CH6 -> relay IN6", ORANGE), ("D8", "CH7 -> relay IN7", ORANGE), ("D9", "CH8 -> relay IN8", ORANGE)]
+    right = [("RAW", "5 V in (shared with ESP32 VIN)", RED), ("GND", "GND", "#999"), ("RST", "reset", GREY), ("VCC", "3.3 V out (logic)", RED),
+             ("A3", "", GREY), ("A2", "", GREY), ("A1", "", GREY), ("A0", "", GREY),
+             ("D13", "on-board LED (free)", GREY), ("D12", "", GREY), ("D11", "", GREY), ("D10", "", GREY)]
     for i, (n, d, c) in enumerate(left):
-        y = by + 34 + i * 44
+        y = by + 34 + i * 36
         s.append(f'<circle cx="{bx}" cy="{y}" r="7" fill="{c}"/>')
         s.append(txt(bx + 16, y + 4, n, "b"))
         if d: s.append(txt(bx - 16, y + 4, d, "", "end", c if c != GREY else MUTE))
     for i, (n, d, c) in enumerate(right):
-        y = by + 34 + i * 44
+        y = by + 34 + i * 36
         s.append(f'<circle cx="{bx + bw}" cy="{y}" r="7" fill="{c}"/>')
         s.append(txt(bx + bw - 16, y + 4, n, "b", "end"))
         if d: s.append(txt(bx + bw + 16, y + 4, d, "", "start", c if c != GREY else MUTE))
@@ -97,21 +97,21 @@ def wiring():
     s.append(txt(ex + ew / 2, ey + 264, "revisions: follow the silkscreen labels.", "s", "middle"))
     s.append(txt(ex + ew / 2, ey + 296, "Micro-USB / USB-C: power + flashing", "s", "middle"))
     s.append(txt(ex + ew / 2, ey + 312, "(same UART0 as the P1 serial pins)", "s", "middle"))
-    # STM32
+    # Arduino Pro Mini
     sx, sy, sw, sh = 440, 110, 220, 330
     s.append(box(sx, sy, sw, sh, "#10244A", "#3F6AA8"))
-    s.append(txt(sx + sw / 2, sy + 28, "WeAct STM32G030F6P6", "b", "middle"))
+    s.append(txt(sx + sw / 2, sy + 28, "Arduino Pro Mini 3.3 V / 8 MHz", "b", "middle"))
     s.append(txt(sx + sw / 2, sy + 46, "relay controller", "s", "middle"))
-    sp = [("PA3 (RX)", TEAL), ("PA2 (TX)", TEAL), ("GND", "#999"), ("5V", RED)]
+    sp = [("D0 (RXI)", TEAL), ("D1 (TXO)", TEAL), ("GND", "#999"), ("RAW", RED)]
     for i, (n, c) in enumerate(sp):
         y = sy + 116 + i * 28
         s.append(f'<circle cx="{sx}" cy="{y}" r="7" fill="{c}"/>'); s.append(txt(sx + 16, y + 4, n, "b"))
-    rp = [("PA0", BLUE, "CH1"), ("PA1", BLUE, "CH2"), ("PA5", BLUE, "CH3"), ("PA6", BLUE, "CH4"),
-          ("PA7", ORANGE, "CH5"), ("PA8", ORANGE, "CH6"), ("PA11", ORANGE, "CH7"), ("PA12", ORANGE, "CH8")]
+    rp = [("D2", BLUE, "CH1"), ("D3", BLUE, "CH2"), ("D4", BLUE, "CH3"), ("D5", BLUE, "CH4"),
+          ("D6", ORANGE, "CH5"), ("D7", ORANGE, "CH6"), ("D8", ORANGE, "CH7"), ("D9", ORANGE, "CH8")]
     for i, (n, c, ch) in enumerate(rp):
         y = sy + 70 + i * 32
         s.append(f'<circle cx="{sx + sw}" cy="{y}" r="7" fill="{c}"/>'); s.append(txt(sx + sw - 16, y + 4, n + "  " + ch, "b", "end"))
-    s.append(txt(sx + sw / 2, sy + 322, "SWD: PA13 / PA14 (ST-Link)", "s", "middle", PUR))
+    s.append(txt(sx + sw / 2, sy + 322, "FTDI header: upload (3.3 V)", "s", "middle", PUR))
     # relay board
     rx, ry, rw, rh = 800, 110, 260, 330
     s.append(box(rx, ry, rw, rh, "#10244A", "#3F6AA8"))
@@ -122,13 +122,13 @@ def wiring():
         c = BLUE if i < 4 else ORANGE
         s.append(f'<circle cx="{rx}" cy="{y}" r="7" fill="{c}"/>'); s.append(txt(rx + 16, y + 4, f"IN{i + 1}", "b"))
         s.append(txt(rx + rw - 16, y + 4, ("wash" if i < 4 else "dry") + f" CH{i + 1}", "s", "end"))
-    # signal wires ESP32 <-> STM32
+    # signal wires ESP32 <-> Pro Mini
     ey1, ey2, ey3, ey4 = ey + 116, ey + 144, ey + 172, ey + 200
     s.append(wire([(ex + 240, ey2), (360, ey2), (360, sy + 116), (sx, sy + 116)], TEAL))          # TX0 -> PA3
     s.append(wire([(ex + 240, ey3), (380, ey3), (380, sy + 144), (sx, sy + 144)], TEAL))          # RX0 <- PA2
     s.append(wire([(ex + 240, ey4), (400, ey4), (400, sy + 172), (sx, sy + 172)], "#999"))        # GND
     s.append(wire([(ex + 240, ey1), (420, ey1), (420, sy + 200), (sx, sy + 200)], RED))           # 5V
-    s.append(txt(350, ey2 - 6, "TX0 -> PA3", "s", "end", TEAL)); s.append(txt(350, ey3 + 16, "RX0 <- PA2", "s", "end", TEAL))
+    s.append(txt(350, ey2 - 6, "TX0 -> D0", "s", "end", TEAL)); s.append(txt(350, ey3 + 16, "RX0 <- D1", "s", "end", TEAL))
     # relay wires
     for i in range(8):
         y = sy + 70 + i * 32
@@ -136,15 +136,15 @@ def wiring():
     # power rail
     s.append(box(40, 500, 1020, 100, "#0B1A33", "#2B73B0"))
     s.append(txt(60, 526, "Power and safety", "b"))
-    notes = ["5 V supply (>= 2 A): ESP32 VIN, STM32 5V and relay board VCC share it; all grounds connected (ESP32 GND - STM32 GND - relay GND).",
+    notes = ["5 V supply (>= 2 A): ESP32 VIN, Pro Mini RAW and relay board VCC share it; all grounds connected (ESP32 GND - Pro Mini GND - relay GND).",
              "Mains / pump / heater loads go only through the relay contacts, behind fuses and a hardware emergency stop that does not rely on software.",
-             "Relay modules are often ACTIVE-LOW: set RELAY_ACTIVE_HIGH 0 in stm32-relay/src/main.cpp if the relays click on at power-up.",
-             "Unplug the TX wire (or use a 1 k series resistor) while flashing the ESP32 over USB, because GPIO1/3 are also the USB console."]
+             "Relay modules are often ACTIVE-LOW: set RELAY_ACTIVE_HIGH 0 in promini-relay/src/main.cpp if the relays click on at power-up.",
+             "Unplug the ESP32 TX wire (or use a 1 k series resistor) while uploading to the Pro Mini over FTDI, and the Pro Mini TX wire while flashing the ESP32 over USB (shared UART)."]
     for i, n in enumerate(notes):
         s.append(txt(60, 548 + i * 16, n, "s"))
     s.append("</svg>")
     return "".join(s)
 
-(OUT / "stm32-board-pinout.svg").write_text(stm32())
+(OUT / "promini-board-pinout.svg").write_text(promini())
 (OUT / "wiring.svg").write_text(wiring())
 print("wrote", OUT)

@@ -1,7 +1,7 @@
 {
   "folders": [
     { "name": "esp32-kiosk", "path": "esp32-kiosk" },
-    { "name": "stm32-relay", "path": "stm32-relay" },
+    { "name": "promini-relay", "path": "promini-relay" },
     { "name": "shared / docs / tools / tests", "path": "." }
   ],
   "settings": {

@@ -1,13 +1,14 @@
 #pragma once
 /*
- * Serial link to the relay controller (STM32). Uses UART0 (GPIO1 TX / GPIO3 RX, the same lines as the USB console),
- * 115200 8N1, JSON lines with a CRC - see docs/relay-protocol.md.
+ * Serial link to the relay controller (Arduino Pro Mini). Uses UART0 (GPIO1 TX / GPIO3 RX, the same lines as the USB console),
+ * RELAY_LINK_BAUD 8N1 (relay_proto.h), JSON lines with a CRC - see docs/relay-protocol.md.
  *
  * Because the console shares the lines:
  *   - log text printed with Serial.printf() is ignored by the controller (it only reacts to "{...}*CRC" frames);
  *   - serial debug keys are now typed as a line starting with '#', e.g.  "#h\n"  (see rlSetDebugHandler).
  */
 #include <Arduino.h>
+#include "relay_proto.h"          // RELAY_LINK_BAUD
 
 #ifndef RELAY_LINK_ENABLED
 #define RELAY_LINK_ENABLED 1
@@ -29,14 +30,14 @@ struct RelayLink {
 };
 extern RelayLink rl;
 
-// ---- health check (both directions): ESP32 pings the STM32, the STM32 pings the ESP32, then the controller reports counters/sensors
+// ---- health check (both directions): ESP32 pings the controller, the controller pings the ESP32, then the controller reports counters/sensors
 enum RlHealthState : uint8_t { RH_IDLE, RH_PING, RH_SELFTEST, RH_QUERY, RH_DONE };
 struct RlHealth {
   RlHealthState state;
   bool linkFail;                  // the controller was not reachable when the test started
-  uint8_t pingN, pingSent, pingOk;          // ESP32 -> STM32
+  uint8_t pingN, pingSent, pingOk;          // ESP32 -> relay controller
   uint32_t rttAvgUs, rttMaxUs;
-  bool stGot;                     // STM32 -> ESP32 result arrived
+  bool stGot;                     // relay controller -> ESP32 result arrived
   uint8_t stN, stOk;
   uint32_t stRttMs, stMaxMs;
   bool infoGot;                   // health report arrived

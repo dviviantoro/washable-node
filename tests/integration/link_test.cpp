@@ -1,5 +1,5 @@
-// End-to-end host test: the real ESP32 link code (esp32-kiosk/src/relay_link.cpp) <-> the real STM32 controller core
-// (stm32-relay/src/ctrl_core.h), connected through in-memory serial buffers with fault injection.
+// End-to-end host test: the real ESP32 link code (esp32-kiosk/src/relay_link.cpp) <-> the real relay controller controller core
+// (promini-relay/src/ctrl_core.h), connected through in-memory serial buffers with fault injection.
 #include "Arduino.h"
 #include "relay_link.h"
 #include "ctrl_core.h"
@@ -8,9 +8,9 @@
 uint32_t g_ms = 0;
 SerialStub Serial;
 
-static std::string toCtrl;                        // bytes travelling ESP32 -> STM32 (split in lines when delivered)
-static uint8_t relayState = 0;                    // what the "pins" of the STM32 show
-static std::string ctrlTx;                        // STM32 -> ESP32
+static std::string toCtrl;                        // bytes travelling ESP32 -> relay controller (split in lines when delivered)
+static uint8_t relayState = 0;                    // what the "pins" of the relay controller show
+static std::string ctrlTx;                        // relay controller -> ESP32
 static bool dropEspToStm = false, dropStmToEsp = false;
 static int dropNextEspFrames = 0;
 static char dbgKey = 0;
@@ -22,7 +22,7 @@ static std::unique_ptr<Controller> ctrl;
 static void newController() { ctrl.reset(new Controller(hooks, "0.1.0")); ctrl->begin(g_ms); relayState = 0; }
 
 static void deliver() {
-  // ESP32 -> STM32: complete lines only
+  // ESP32 -> relay controller: complete lines only
   size_t p;
   while ((p = Serial.tx.find('\n')) != std::string::npos) {
     std::string l = Serial.tx.substr(0, p);
@@ -33,7 +33,7 @@ static void deliver() {
     std::vector<char> b(l.begin(), l.end()); b.push_back(0);
     ctrl->onLine(b.data(), l.size(), g_ms);
   }
-  // STM32 -> ESP32
+  // relay controller -> ESP32
   if (!dropStmToEsp) for (char c : ctrlTx) Serial.rx.push_back(c);
   ctrlTx.clear();
 }
@@ -77,8 +77,8 @@ int main() {
   check("health check is running", rlHealthBusy());
   run(6000);
   check("health check finished", rh.state == RH_DONE && !rh.linkFail);
-  check("ESP32 -> STM32: 10/10 pings answered", rh.pingSent == 10 && rh.pingOk == 10);
-  check("STM32 -> ESP32: self-test 10/10", rh.stGot && rh.stN == 10 && rh.stOk == 10);
+  check("ESP32 -> relay controller: 10/10 pings answered", rh.pingSent == 10 && rh.pingOk == 10);
+  check("relay controller -> ESP32: self-test 10/10", rh.stGot && rh.stN == 10 && rh.stOk == 10);
   check("controller report received (rx/tx counters, no bad frames)", rh.infoGot && rh.ctlRx > 10 && rh.ctlTx > 10 && rh.ctlBad == 0);
   dropStmToEsp = true; rlHealthStart(); run(8000); dropStmToEsp = false;
   check("health check with a dead return path finishes and shows 0 answers", rh.state == RH_DONE && rh.pingOk == 0 && !rh.infoGot);
@@ -105,7 +105,7 @@ int main() {
   rlAllOff();
   run(200);
 
-  // controller silent (STM32 -> ESP32 lost): link goes down, then recovers and re-handshakes
+  // controller silent (relay controller -> ESP32 lost): link goes down, then recovers and re-handshakes
   dropStmToEsp = true;
   run(4000);
   check("link down detected when the controller is silent", !rl.up && !rl.helloOk);
@@ -128,7 +128,7 @@ int main() {
   rlRelay(0x01, 0, 100);
   run(300);
   run(5000);
-  newController();                                // power cycle of the STM32: relays off, uptime counts from ~0
+  newController();                                // power cycle of the relay controller: relays off, uptime counts from ~0
   run(4000);
   check("controller reboot: relays off and handshake repeated", relayState == 0 && rl.helloOk && rl.mask == 0);
 

@@ -10,16 +10,16 @@ import { StudioPanel } from "./StudioPanel";
    Click a block (or a chip below the drawing) to see what it is, its pins, what it says to its neighbours, and, for the display,
    a live kiosk preview, and for the USB link, the browser flasher. The code editor and the PlatformIO build sit under "Advanced". */
 
-type Id = "display" | "esp32" | "link" | "stm32" | "wash" | "dry" | "cloud" | "ota" | "usb";
+type Id = "display" | "esp32" | "link" | "ctrl" | "wash" | "dry" | "cloud" | "ota" | "usb";
 type Tone = "ui" | "mcu" | "io" | "net" | "tool";
 
 interface NodeDef { id: Id; x: number; y: number; w: number; h: number; tone: Tone; title: string; lines: string[]; planned?: boolean }
 const NODES: NodeDef[] = [
   { id: "display", x: 16, y: 148, w: 150, h: 88, tone: "ui", title: "Touch display", lines: ["3.5″ · 320 × 480", "ST7796 + touch"] },
   { id: "esp32", x: 250, y: 112, w: 190, h: 160, tone: "mcu", title: "ESP32 kiosk", lines: ["ESP32-3248S035", "screens · QRIS · timers", "decides what runs"] },
-  { id: "stm32", x: 620, y: 112, w: 190, h: 160, tone: "mcu", title: "STM32 relay controller", lines: ["STM32G030F6P6", "switches the relays", "enforces safety"] },
-  { id: "wash", x: 890, y: 52, w: 154, h: 96, tone: "io", title: "Wash relays", lines: ["CH 1 – 4", "PA0 PA1 PA5 PA6"] },
-  { id: "dry", x: 890, y: 236, w: 154, h: 96, tone: "io", title: "Dry relays", lines: ["CH 5 – 8", "PA7 PA8 PA11 PA12"] },
+  { id: "ctrl", x: 620, y: 112, w: 190, h: 160, tone: "mcu", title: "Relay controller", lines: ["Arduino Pro Mini", "3.3 V · 8 MHz", "switches the relays", "enforces safety"] },
+  { id: "wash", x: 890, y: 52, w: 154, h: 96, tone: "io", title: "Wash relays", lines: ["CH 1 – 4", "D2 D3 D4 D5"] },
+  { id: "dry", x: 890, y: 236, w: 154, h: 96, tone: "io", title: "Dry relays", lines: ["CH 5 – 8", "D6 D7 D8 D9"] },
   { id: "cloud", x: 190, y: 8, w: 170, h: 62, tone: "net", title: "Backend API", lines: ["Machine API · planned"], planned: true },
   { id: "ota", x: 380, y: 8, w: 170, h: 62, tone: "net", title: "OTA server", lines: ["firmware updates"] },
   { id: "usb", x: 260, y: 318, w: 170, h: 54, tone: "tool", title: "This computer", lines: ["USB flash"] },
@@ -38,16 +38,16 @@ const curve = (a: number[], b: number[], vertical = false) => {
 };
 const WIRES: Wire[] = [
   { d: curve(port(BY_ID.display, "r"), port(BY_ID.esp32, "l")), labels: [{ x: 208, y: 180, t: "SPI + touch" }] },
-  { d: curve(port(BY_ID.esp32, "r"), port(BY_ID.stm32, "l")), id: "link", labels: [{ x: 530, y: 174, t: "UART 115200" }, { x: 530, y: 212, t: "JSON + CRC" }] },
-  { d: curve(port(BY_ID.stm32, "r"), port(BY_ID.wash, "l")) },
-  { d: curve(port(BY_ID.stm32, "r"), port(BY_ID.dry, "l")) },
+  { d: curve(port(BY_ID.esp32, "r"), port(BY_ID.ctrl, "l")), id: "link", labels: [{ x: 530, y: 174, t: "UART 57600" }, { x: 530, y: 212, t: "JSON + CRC" }] },
+  { d: curve(port(BY_ID.ctrl, "r"), port(BY_ID.wash, "l")) },
+  { d: curve(port(BY_ID.ctrl, "r"), port(BY_ID.dry, "l")) },
   { d: curve(port(BY_ID.esp32, "t", -30), port(BY_ID.cloud, "b"), true), dashed: true, labels: [{ x: 288, y: 98, t: "Wi-Fi", a: "end" }] },
   { d: curve(port(BY_ID.esp32, "t", 30), port(BY_ID.ota, "b"), true), labels: [{ x: 438, y: 98, t: "Wi-Fi · https", a: "start" }] },
   { d: curve(port(BY_ID.usb, "t"), port(BY_ID.esp32, "b"), true), id: "usb", labels: [{ x: 356, y: 298, t: "USB serial", a: "start" }] },
 ];
 
 const CHIPS: { id: Id; label: string }[] = [
-  { id: "esp32", label: "ESP32" }, { id: "display", label: "Display" }, { id: "link", label: "UART link" }, { id: "stm32", label: "STM32" },
+  { id: "esp32", label: "ESP32" }, { id: "display", label: "Display" }, { id: "link", label: "UART link" }, { id: "ctrl", label: "Relay controller" },
   { id: "wash", label: "Wash relays" }, { id: "dry", label: "Dry relays" }, { id: "ota", label: "OTA server" }, { id: "cloud", label: "Backend API" }, { id: "usb", label: "Flash (USB)" },
 ];
 
@@ -97,52 +97,52 @@ export function DevicePanel({ token, releases, onReleased, onUnauthorized, onOpe
       detail = (
         <section className="card stack">
           <h2>ESP32 kiosk</h2>
-          <p className="muted small">The brain of the front panel. It shows the screens, runs the payment and cycle timers, and tells the STM32 which relays to switch. It never switches mains power itself.</p>
+          <p className="muted small">The brain of the front panel. It shows the screens, runs the payment and cycle timers, and tells the relay controller which relays to switch. It never switches mains power itself.</p>
           <Facts rows={[
             ["Board", "ESP32-3248S035 (4 MB flash, 3.5″ display board)"],
             ["Flash layout", "two OTA slots (min_spiffs), so a failed update falls back to the old firmware"],
-            ["Talks to the STM32", <><code>GPIO1 (TX)</code> → <code>PA3</code> · <code>GPIO3 (RX)</code> ← <code>PA2</code></>],
+            ["Talks to the controller", <><code>GPIO1 (TX)</code> → <code>D0</code> · <code>GPIO3 (RX)</code> ← <code>D1</code></>],
             ["Status LED", <><code>GPIO 4 / 16 / 17</code> (RGB)</>],
             ["Wi-Fi", "set on the device (Settings → Wi-Fi); used for OTA updates and, later, the backend"],
             ["Settings kept", "Wi-Fi, admin PIN, machine id and language survive a firmware update"],
           ]} />
-          <div className="row wrap"><button className="btn" onClick={() => setSel("usb")}>Flash this firmware over USB</button><button className="btn ghost" onClick={() => setSel("link")}>How it talks to the STM32</button></div>
+          <div className="row wrap"><button className="btn" onClick={() => setSel("usb")}>Flash this firmware over USB</button><button className="btn ghost" onClick={() => setSel("link")}>How it talks to the controller</button></div>
         </section>
       );
       break;
     case "link":
       detail = (
         <section className="card stack">
-          <h2>ESP32 ⇄ STM32 link</h2>
+          <h2>ESP32 ⇄ relay controller link</h2>
           <p className="muted small">A 3-wire serial line (TX, RX, GND) carrying one small JSON message per line, each ending in a checksum, so a noisy wire can never switch a relay by accident.</p>
           <Facts rows={[
-            ["Wires", <><code>GPIO1</code> → <code>PA3</code>, <code>GPIO3</code> ← <code>PA2</code>, GND ↔ GND</>],
-            ["Speed", "115200 baud, 8N1, 3.3 V logic"],
+            ["Wires", <><code>GPIO1</code> → <code>D0 (RXI)</code>, <code>GPIO3</code> ← <code>D1 (TXO)</code>, GND ↔ GND</>],
+            ["Speed", "57600 baud, 8N1, 3.3 V logic (the 8 MHz Pro Mini cannot make 115200 accurately)"],
             ["Message", <>one JSON object per line + <code>*CRC16</code>; bad checksums are ignored</>],
-            ["Shared with USB", "GPIO1/3 are also the ESP32's USB console: unplug the STM32 TX wire while flashing over USB"],
+            ["Shared with USB", "GPIO1/3 are also the ESP32's USB console: unplug the Pro Mini TX wire (D1) while flashing the ESP32 over USB, and the ESP32 TX wire while uploading to the Pro Mini"],
           ]} />
           <Table head={["Who → who", "Message", "What it does"]} rows={[
-            ["ESP32 → STM32", <code key="1">hello</code>, "handshake at start, repeated every 2 s until answered"],
-            ["ESP32 → STM32", <code key="2">hb</code>, "heartbeat every 1 s; the STM32 answers with its relay state"],
-            ["ESP32 → STM32", <code key="3">relay on [1,2] ttl 10</code>, "switch channels on with a time limit; a retry is harmless"],
-            ["ESP32 → STM32", <code key="4">alloff</code>, "switch everything off"],
-            ["STM32 → ESP32", <code key="5">ack / nack</code>, "command done, or refused with a reason"],
-            ["STM32 → ESP32", <code key="6">evt</code>, "a relay timed out by itself, or fail-safe fired"],
-            ["both", <code key="7">ping / pong</code>, "health check in both directions (Settings → Kesehatan STM32)"],
+            ["ESP32 → controller", <code key="1">hello</code>, "handshake at start, repeated every 2 s until answered"],
+            ["ESP32 → controller", <code key="2">hb</code>, "heartbeat every 1 s; the controller answers with its relay state"],
+            ["ESP32 → controller", <code key="3">relay on [1,2] ttl 10</code>, "switch channels on with a time limit; a retry is harmless"],
+            ["ESP32 → controller", <code key="4">alloff</code>, "switch everything off"],
+            ["controller → ESP32", <code key="5">ack / nack</code>, "command done, or refused with a reason"],
+            ["controller → ESP32", <code key="6">evt</code>, "a relay timed out by itself, or fail-safe fired"],
+            ["both", <code key="7">ping / pong</code>, "health check in both directions (Settings → Kesehatan relay)"],
           ]} />
         </section>
       );
       break;
-    case "stm32":
+    case "ctrl":
       detail = (
         <section className="card stack">
-          <h2>STM32 relay controller</h2>
-          <p className="muted small">A small, separate chip whose only job is to switch the 8 relays safely. It obeys the ESP32 but refuses anything unsafe, and switches everything off if the ESP32 stops talking.</p>
+          <h2>Relay controller · Arduino Pro Mini</h2>
+          <p className="muted small">A small, separate board whose only job is to switch the 8 relays safely. It obeys the ESP32 but refuses anything unsafe, and switches everything off if the ESP32 stops talking.</p>
           <Facts rows={[
-            ["Chip", "STM32G030F6P6 on a WeAct core board (32 KB flash)"],
+            ["Board", "Arduino Pro Mini 3.3 V / 8 MHz (ATmega328P, 32 KB flash, 2 KB RAM)"],
             ["Relays", "8 outputs: channels 1–4 wash machine, 5–8 dryer"],
-            ["Serial", <><code>PA2</code> TX, <code>PA3</code> RX (USART2)</>],
-            ["Programming", "ST-Link on SWD (PA13 / PA14); the board has no USB debugger"],
+            ["Serial", <><code>D1</code> TX, <code>D0</code> RX (hardware UART)</>],
+            ["Programming", "3.3 V FTDI adapter on the 6-pin header (Optiboot); the board has no USB port"],
           ]} />
           <h3 className="dv-h3">Safety rules it enforces</h3>
           <ol className="dv-list">
@@ -159,8 +159,8 @@ export function DevicePanel({ token, releases, onReleased, onUnauthorized, onOpe
       detail = (
         <section className="card stack">
           <h2>Wash relays · channels 1–4</h2>
-          <p className="muted small">The STM32 pins that drive the relay board inputs for the washing machine. Which channel does what (motor, water inlet, drain, …) is decided by the ESP32 firmware, so the controller itself stays generic.</p>
-          <Table head={["Channel", "STM32 pin", "Goes to", "Group"]} rows={RELAY_ROWS(1, ["PA0", "PA1", "PA5", "PA6"], "wash")} />
+          <p className="muted small">The Pro Mini pins that drive the relay board inputs for the washing machine. Which channel does what (motor, water inlet, drain, …) is decided by the ESP32 firmware, so the controller itself stays generic.</p>
+          <Table head={["Channel", "Pro Mini pin", "Goes to", "Group"]} rows={RELAY_ROWS(1, ["D2", "D3", "D4", "D5"], "wash")} />
           <p className="muted small">Relays are active-high by default; many relay modules are active-low, so check yours before connecting loads. Test each one from the kiosk: Settings → Tes relay.</p>
         </section>
       );
@@ -170,7 +170,7 @@ export function DevicePanel({ token, releases, onReleased, onUnauthorized, onOpe
         <section className="card stack">
           <h2>Dry relays · channels 5–8</h2>
           <p className="muted small">The same controller also runs the dryer, on its own channels. Wash and dry are independent, so a customer can start a dry cycle while the wash is still running.</p>
-          <Table head={["Channel", "STM32 pin", "Goes to", "Group"]} rows={RELAY_ROWS(5, ["PA7", "PA8", "PA11", "PA12"], "dry")} />
+          <Table head={["Channel", "Pro Mini pin", "Goes to", "Group"]} rows={RELAY_ROWS(5, ["D6", "D7", "D8", "D9"], "dry")} />
           <p className="muted small">Use an opto-isolated relay board and fuses on the mains side.</p>
         </section>
       );

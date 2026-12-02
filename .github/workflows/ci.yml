@@ -25,7 +25,7 @@ jobs:
       - run: pio run -d esp32-kiosk
       - name: Cycle / relay logic checks (host simulation of the real UI code)
         run: bash tools/sim/screenshots.sh test
-  stm32-relay:
+  promini-relay:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -34,6 +34,6 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.platformio
-          key: pio-stm32-${{ hashFiles('stm32-relay/platformio.ini') }}
+          key: pio-promini-${{ hashFiles('promini-relay/platformio.ini') }}
       - run: pip install platformio
-      - run: pio run -d stm32-relay
+      - run: pio run -d promini-relay

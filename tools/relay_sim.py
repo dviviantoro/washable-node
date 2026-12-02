@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Pretends to be the STM32 relay controller on a serial port (to test the ESP32 before the real board is wired).
+"""Pretends to be the relay controller (Arduino Pro Mini) on a serial port (to test the ESP32 before the real board is wired).
 
-  python3 tools/stm32_sim.py /dev/cu.usbserial-XXXX [--silent-after 20] [--corrupt 5] [--logs]
+  python3 tools/relay_sim.py /dev/cu.usbserial-XXXX [--silent-after 20] [--corrupt 5] [--logs]
 
 The ESP32's UART0 (GPIO1/3) is also the USB console, so the simulator can use the USB cable. Needs pyserial
-(it is in the PlatformIO python: ~/.platformio/penv/bin/python tools/stm32_sim.py ...).
+(it is in the PlatformIO python: ~/.platformio/penv/bin/python tools/relay_sim.py ...).
   --silent-after S   stop answering after S seconds (the ESP32 should report "link down")
   --corrupt N        damage every Nth reply (the ESP32 must ignore it and carry on)
   --logs             also print the ESP32's normal log lines
@@ -21,7 +21,7 @@ def crc16(b, crc=0xFFFF):
     return crc
 
 ap = argparse.ArgumentParser()
-ap.add_argument("port"); ap.add_argument("--baud", type=int, default=115200)
+ap.add_argument("port"); ap.add_argument("--baud", type=int, default=57600)
 ap.add_argument("--silent-after", type=float, default=0); ap.add_argument("--corrupt", type=int, default=0)
 ap.add_argument("--logs", action="store_true")
 ap.add_argument("--key", default="", help="send this debug key to a DEBUG_KEYS build after 8 s, e.g. H (health page)")
@@ -38,11 +38,11 @@ def send(obj):
     sent += 1
     if a.corrupt and sent % a.corrupt == 0: crc ^= 0x00FF
     ser.write(("%s*%04X\n" % (body, crc)).encode())
-st = {"on": False, "n": 0, "sent": 0, "ok": 0, "next": 0.0, "last": 0.0, "at": [], "rtt": []}   # STM32 -> ESP32 self-test state
+st = {"on": False, "n": 0, "sent": 0, "ok": 0, "next": 0.0, "last": 0.0, "at": [], "rtt": []}   # controller -> ESP32 self-test state
 rx_ok = 0; tx_n = 0
 def fmt_mask(m): return "".join("1" if m & (1 << i) else "0" for i in range(8))[::-1]
 
-print("simulating the STM32 on %s - Ctrl-C to stop" % a.port)
+print("simulating the relay controller on %s - Ctrl-C to stop" % a.port)
 key_sent = not a.key
 while True:
     try:
@@ -65,7 +65,7 @@ while True:
                 send({"v": 1, "t": "evt", "e": "failsafe", "why": "hb_timeout", "mask": mask})
             up = int(now())
             rx_ok += 1
-            if msg.get("t") == "ping":                                       # health check ESP32 -> STM32
+            if msg.get("t") == "ping":                                       # health check ESP32 -> controller
                 send({"v": 1, "t": "pong", "n": msg.get("n", 0)})
             elif msg.get("t") == "pong" and st["on"]:                         # answer to our self-test ping
                 n = msg.get("n", 0)

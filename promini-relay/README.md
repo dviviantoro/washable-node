@@ -1,42 +1,45 @@
-# washable - STM32 relay controller
+# washable - relay controller (Arduino Pro Mini)
 
-Firmware for a **WeAct Studio STM32G030F6P6** core board (Cortex-M0+, 32 KB flash, 8 KB RAM) that switches 8 relays for the washable kiosk:
-channels 1-4 wash machine, 5-8 dryer. It talks JSON lines to the kiosk ESP32 over USART2 and enforces the safety rules itself.
+Firmware for an **Arduino Pro Mini 3.3 V / 8 MHz** (ATmega328P, 32 KB flash, 2 KB RAM) that switches 8 relays for the washable kiosk:
+channels 1-4 wash machine, 5-8 dryer. It talks JSON lines to the kiosk ESP32 over the hardware UART and enforces the safety rules itself.
 Part of the [washable monorepo](../README.md); protocol: [../docs/relay-protocol.md](../docs/relay-protocol.md).
+(This controller replaced an STM32G030 board; the protocol and the kiosk did not change except for the serial speed, see below.)
 
 ## The board
 
-[WeAct STM32G030 Core Board](https://docs.zephyrproject.org/latest/boards/weact/stm32g030_core/doc/index.html): STM32G030F6P6 (TSSOP-20, 64 MHz, 32 KB flash, 8 KB RAM), SWD header (GND, CLK/PA14, DIO/PA13, 3V3), one blue user LED on **PA4**, NRST button, on-board LDO (5 V in or 3.3 V in).
-There is **no on-board debugger**: flash it with an ST-Link (or any SWD probe).
-
-<p align="center"><img src="https://docs.zephyrproject.org/latest/_images/weact_stm32g030_core.webp" width="360" alt="WeAct STM32G030 Core Board (photo: Zephyr documentation)"><br><sub>Photo: Zephyr Project documentation</sub></p>
+Use the **3.3 V / 8 MHz** Pro Mini, so its serial pins talk to the ESP32 directly. The **5 V / 16 MHz** version would need a level shifter on its TX line.
+There is no USB port on the Pro Mini: upload with a **3.3 V FTDI / USB-serial adapter** on the 6-pin header (the board must have the Optiboot bootloader, which most current boards do).
 
 ### Pins used by this firmware
 
-![STM32 board pinout with the washable connections](../docs/img/stm32-board-pinout.svg)
+![Arduino Pro Mini pinout with the washable connections](../docs/img/promini-board-pinout.svg)
 
 | Function | Pin | Connected to |
 |---|---|---|
-| Relay channel 1 (wash) | PA0 | relay board IN1 |
-| Relay channel 2 (wash) | PA1 | IN2 |
-| Relay channel 3 (wash) | PA5 | IN3 |
-| Relay channel 4 (wash) | PA6 | IN4 |
-| Relay channel 5 (dry) | PA7 | IN5 |
-| Relay channel 6 (dry) | PA8 | IN6 |
-| Relay channel 7 (dry) | PA11 | IN7 |
-| Relay channel 8 (dry) | PA12 | IN8 |
-| USART2 TX | PA2 | ESP32 GPIO3 (RX0) |
-| USART2 RX | PA3 | ESP32 GPIO1 (TX0) |
-| Power | 5V, GND | shared 5 V supply and common ground |
-| Programming | PA13 / PA14 (SWD) | ST-Link |
+| Relay channel 1 (wash) | D2 | relay board IN1 |
+| Relay channel 2 (wash) | D3 | IN2 |
+| Relay channel 3 (wash) | D4 | IN3 |
+| Relay channel 4 (wash) | D5 | IN4 |
+| Relay channel 5 (dry) | D6 | IN5 |
+| Relay channel 6 (dry) | D7 | IN6 |
+| Relay channel 7 (dry) | D8 | IN7 |
+| Relay channel 8 (dry) | D9 | IN8 |
+| UART RX (RXI) | D0 | ESP32 GPIO1 (TX0) |
+| UART TX (TXO) | D1 | ESP32 GPIO3 (RX0) |
+| Power | RAW (5 V in) or VCC (3.3 V), GND | shared 5 V supply and common ground |
+| Programming | FTDI header (DTR, RXI, TXO, VCC, GND) | 3.3 V USB-serial adapter |
 
-PA4 (blue LED), PB6/PB7, PC14/PC15 are left free. These pins exist on the WeAct board's headers (the chip's `PB0/PB1` share a pad with `PA8` and are not broken out). The mapping is one array, `RELAY_PIN`, in `src/main.cpp`.
-115200 8N1, 3.3 V logic. **Check the pins against your board's silkscreen before connecting loads.**
-Relays are active-high by default (`RELAY_ACTIVE_HIGH`); many relay modules are active-low, set it to 0 if the relays click on at power-up.
-Use an opto-isolated relay board, fuses, and a hardware emergency stop that does not depend on software.
-ESP32 GPIO1/3 are also its USB console: disconnect the TX wire (or use a 1 k series resistor) while you upload firmware to the ESP32.
+D13 (on-board LED) and A0-A3, D10-D12 are left free. The mapping is one array, `RELAY_PIN`, in `src/main.cpp`.
+**Serial link: 57600 8N1, 3.3 V logic** (`RELAY_LINK_BAUD` in `shared/relay_proto/relay_proto.h`, used by both boards). 115200 would be 3.5 % off on an 8 MHz AVR, 57600 only 2.1 %.
+The ESP32 console shares these wires, so its serial monitor runs at 57600 as well.
+**Check the pins against your board's silkscreen before connecting loads.**
 
-Complete system wiring (ESP32, STM32, relay board, power):
+- Relays are active-high by default (`RELAY_ACTIVE_HIGH`); many relay modules are active-low, set it to 0 if the relays click on at power-up.
+- For about a second after power-up (while the bootloader waits) the pins float as inputs. Relay boards with an optocoupler input normally ignore that; if yours clicks, add a 10 k resistor from each input to its idle level.
+- Use an opto-isolated relay board, fuses, and a hardware emergency stop that does not depend on software.
+- D0/D1 are shared between the ESP32 link and the FTDI header: **unplug the ESP32 TX wire while uploading** to the Pro Mini, and unplug the Pro Mini TX wire (D1) while flashing the ESP32 over USB.
+
+Complete system wiring (ESP32, Pro Mini, relay board, power):
 
 ![System wiring](../docs/img/wiring.svg)
 
@@ -60,7 +63,6 @@ flowchart TD
   A --> F
   H --> F
   A2 --> F
-  N2 --> F
   L -.-> T1{ttl of a relay over?}
   T1 -- yes --> T2[that relay OFF, send evt relay why=ttl]
   L -.-> T3{no frame for 3 s?}
@@ -70,19 +72,19 @@ flowchart TD
 
 ### Safety rules
 
-1. All relays off at power-up and after every reset; independent watchdog enabled.
+1. All relays off at power-up and after every reset; the 2 s watchdog is enabled (Optiboot is required: some very old Pro Mini bootloaders loop forever after a watchdog reset).
 2. No valid frame for 3 s -> all relays off.
 3. Every "on" needs a time limit (`ttl`, 1..7200 s) and switches off by itself.
 4. Silent until it has heard the ESP32 (so flashing the ESP32 over the shared USB lines is not disturbed).
 
 ## Communication with the ESP32
 
-Newline-delimited JSON with a CRC, 115200 8N1, 3.3 V, on USART2 (PA2 TX / PA3 RX) <-> ESP32 UART0 (GPIO3 RX / GPIO1 TX).
+Newline-delimited JSON with a CRC, 57600 8N1, 3.3 V, on the hardware UART (D1 TX / D0 RX) <-> ESP32 UART0 (GPIO3 RX / GPIO1 TX).
 
 ```mermaid
 sequenceDiagram
   participant K as ESP32 kiosk
-  participant S as STM32 (this firmware)
+  participant S as Pro Mini (this firmware)
   Note over S: boot: relays OFF, silent
   K->>S: cmd hello (fw, machine id)
   S-->>K: ack (fw, relays=8)
@@ -112,25 +114,27 @@ The kiosk side is `esp32-kiosk/src/relay_link.cpp`; the **Tes relay** page in th
 ## Build and flash
 
 ```bash
-pio run                 # build (24 KB flash, 1.5 KB RAM)
-pio run -t upload       # flash with an ST-Link over SWD (see upload_protocol in platformio.ini for other probes)
+pio run                 # build (about 9 KB flash, 1.5 KB RAM)
+pio run -t upload       # upload through the FTDI adapter (set upload_port in platformio.ini if more than one serial port is present)
 ```
 
-Wire the ST-Link to the SWD header: GND, CLK (PA14), DIO (PA13), 3V3 (optional, powers the board).
-`boards/weact_g030f6p6.json` defines the board for PlatformIO (the framework already has the generic G030F6P variant, where `Serial` is USART2 on PA2/PA3).
+Connect the adapter (3.3 V!) to the FTDI header, matching GND to GND, TXO to its RX and RXI to its TX, then press upload; the DTR line resets the board into the bootloader.
+`pio run` also writes `.pio/build/promini_3v3_8mhz/firmware.hex`, which is the file the release workflow attaches.
+
+RAM is the tight resource (2 KB): every message is built in one shared 176-byte buffer, and the receive line buffer is 160 bytes. Static usage is about 1.5 KB; the deepest call chain adds roughly 250 bytes of stack. Re-check with `pio run` after any change to `ctrl_core.h` (a build alone does not show stack use).
 
 ## Tests
 
 `python3 test/test_controller.py` (from this folder, or `./tests/run_host_tests.sh` from the repo root) compiles `src/ctrl_core.h` for the host and checks the handshake, safety timer, heartbeat loss, error replies and the silence rules.
-`../tools/stm32_sim.py` does the opposite job: it pretends to be this controller so the ESP32 can be tested without the board.
+`../tools/relay_sim.py` does the opposite job: it pretends to be this controller so the ESP32 can be tested without the board.
+The host tests run the protocol core only; the AVR-specific parts (`main.cpp`: pins, watchdog, reset cause) are checked by building, not on a board.
 
 ## Layout
 
 ```
-platformio.ini      env for the WeAct G030F6P6 (STM32duino)
-boards/             PlatformIO board definition
+platformio.ini      env for the Arduino Pro Mini 3.3 V / 8 MHz (atmelavr, Arduino core)
 src/ctrl_core.h     protocol + safety logic (hardware independent, host-tested)
-src/main.cpp        USART2, relay pins, watchdog, main loop
+src/main.cpp        UART, relay pins, watchdog, reset cause, main loop
 test/               host test driver + test script
-../shared/relay_proto/relay_proto.h   framing / CRC / parsing shared with the ESP32 firmware
+../shared/relay_proto/relay_proto.h   framing / CRC / parsing / link speed shared with the ESP32 firmware
 ```

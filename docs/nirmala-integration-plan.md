@@ -1,7 +1,7 @@
 # Plan: bringing the kiosk in line with the Nirmala IoT developer guide (v1.0, 19 Nov 2026)
 
 Source: `nirmala-iot-dev-guide.md` from the full-stack team (the PDF is the same document; its four diagrams were not reviewed).
-This plan compares the guide with what this repo does today (kiosk firmware `esp32-kiosk/`, relay controller `stm32-relay/`, OTA server and dashboard `ota-server/` + `ota-dashboard/`) and says what to do and in which order.
+This plan compares the guide with what this repo does today (kiosk firmware `esp32-kiosk/`, relay controller `promini-relay/`, OTA server and dashboard `ota-server/` + `ota-dashboard/`) and says what to do and in which order.
 
 ## 0. Update 2026-11-20: the real OpenAPI spec (supersedes parts of the guide)
 
@@ -52,7 +52,7 @@ The kiosk today is a **polished UI prototype with solid machine-safety logic, bu
 | Screen | ST7796, **320x480 portrait** | Guide assumes **768x450** (Open Question 12, listed as an assumption) |
 | OTA | `manifest.json`, HTTPS + CA bundle, SHA-256, install window 01:00-05:00, idle gate, rollback guard, per-node targeting; **unsigned** | `GET /firmware/latest?current=`, idle only, SHA-256 before switching slot, rollback; signing / staged rollout / hosting are "TBD" |
 
-Already aligned (keep): relay failsafe (STM32 drops relays after 3 s), relay `ttl` keep-alive, cycle resume after power loss, task watchdog, NTP time, OTA only when idle, SHA-256 + rollback, "Bayar QRIS" disabled while the relay controller does not answer, `DEBUG_KEYS` compiled out.
+Already aligned (keep): relay failsafe (the controller drops relays after 3 s), relay `ttl` keep-alive, cycle resume after power loss, task watchdog, NTP time, OTA only when idle, SHA-256 + rollback, "Bayar QRIS" disabled while the relay controller does not answer, `DEBUG_KEYS` compiled out.
 
 ## 2. What is wrong or risky (our side)
 
@@ -109,7 +109,7 @@ Sizes are rough relative sizes (S = days, M = about a week, L = several weeks), 
 
 **Phase 3: kiosk flows (L).**
 - Programs, prices and minutes from `/config` (ETag, reload only on Splash); `relay_profile` selects the phase table; replace placeholder tables with real sequences.
-- Door sensor input (STM32 pin + new relay-protocol event) and the "close the door" screen before `POST /payments`.
+- Door sensor input (controller pin + new relay-protocol event) and the "close the door" screen before `POST /payments`.
 - Payment: `client_ref` UUID, `qr_string` shown (quiet zone, EC level M, no logo), countdown from `expires_at`, 2 s poll (4 s on 429), cancel, expired/failed screens with a short `WB-xxxxxx` reference.
 - Command handling: `START` validation (dedupe, expiry, idle, door), ACK, auto-start, `STOP/LOCK/UNLOCK/REFRESH_CONFIG/REBOOT/ROTATE_SECRET` (atomic flash write before ACK).
 - States and screens: `awaiting_payment`, `error`, `locked`, offline screen (>5 min), disabled screen.

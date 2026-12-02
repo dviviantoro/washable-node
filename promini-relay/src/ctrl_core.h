@@ -1,6 +1,6 @@
 #pragma once
 /*
- * Relay controller protocol core (hardware independent, so it runs on the STM32 and in host tests).
+ * Relay controller protocol core (hardware independent, so it runs on the controller and in host tests).
  * Safety rules implemented here:
  *   - all relays are off at start;
  *   - every "on" needs a ttl (1..MAX_TTL_S seconds) after which the relay switches itself off;
@@ -14,7 +14,7 @@
 #define HB_TIMEOUT_MS    3000UL
 #define SPEAK_WINDOW_MS  10000UL
 #define MAX_TTL_S        7200L
-#define ST_MAX           20          // pings in one self-test (STM32 -> ESP32 direction of the health check)
+#define ST_MAX           20          // pings in one self-test (controller -> ESP32 direction of the health check)
 #define ST_GAP_MS        100UL
 #define ST_WAIT_MS       800UL       // wait this long after the last ping for late answers
 
@@ -55,15 +55,13 @@ class Controller {
     if (!strcmp(t, "hb")) {
       long seq = 0;
       rp::num(body, "seq", &seq);
-      char j[96];
-      snprintf(j, sizeof j, "{\"v\":1,\"t\":\"hb\",\"seq\":%ld,\"mask\":%u,\"up\":%lu}", seq, relayMask, (unsigned long)(now / 1000));
-      reply(j);
-    } else if (!strcmp(t, "ping")) {                          // health check, ESP32 -> STM32: echo the number back
+      snprintf(jb, sizeof jb, "{\"v\":1,\"t\":\"hb\",\"seq\":%ld,\"mask\":%u,\"up\":%lu}", seq, relayMask, (unsigned long)(now / 1000));
+      reply(jb);
+    } else if (!strcmp(t, "ping")) {                          // health check, ESP32 -> controller: echo the number back
       long n = 0;
       rp::num(body, "n", &n);
-      char j[48];
-      snprintf(j, sizeof j, "{\"v\":1,\"t\":\"pong\",\"n\":%ld}", n);
-      reply(j);
+      snprintf(jb, sizeof jb, "{\"v\":1,\"t\":\"pong\",\"n\":%ld}", n);
+      reply(jb);
     } else if (!strcmp(t, "pong")) {                          // answer to one of our self-test pings
       long n = 0;
       if (stActive && rp::num(body, "n", &n) && n >= 1 && n <= stSent && !stGot[n - 1]) {
@@ -101,25 +99,23 @@ class Controller {
   uint32_t offAt[CTRL_RELAYS] = {};
   uint32_t lastValid = 0, bad = 0, rxOk = 0, txN = 0;
   int vdd = 0, temp = 0;
-  // self-test (STM32 -> ESP32 pings)
+  // self-test (controller -> ESP32 pings)
   bool stActive = false;
   uint8_t stN = 0, stSent = 0, stOk = 0;
   uint32_t stNext = 0, stLastSent = 0, stRttSum = 0, stRttMax = 0, stSentAt[ST_MAX] = {};
   bool stGot[ST_MAX] = {};
   void selfTestTick(uint32_t now) {
     if (stSent < stN && (int32_t)(now - stNext) >= 0) {
-      char j[48];
       stSentAt[stSent] = now;
       stSent++;
-      snprintf(j, sizeof j, "{\"v\":1,\"t\":\"ping\",\"n\":%u}", stSent);
-      reply(j);
+      snprintf(jb, sizeof jb, "{\"v\":1,\"t\":\"ping\",\"n\":%u}", stSent);
+      reply(jb);
       stNext = now + ST_GAP_MS;
       stLastSent = now;
     } else if (stSent >= stN && (stOk >= stN || (now - stLastSent) > ST_WAIT_MS)) {
-      char j[120];
-      snprintf(j, sizeof j, "{\"v\":1,\"t\":\"evt\",\"e\":\"selftest\",\"n\":%u,\"ok\":%u,\"rtt\":%lu,\"max\":%lu}", stN, stOk,
+      snprintf(jb, sizeof jb, "{\"v\":1,\"t\":\"evt\",\"e\":\"selftest\",\"n\":%u,\"ok\":%u,\"rtt\":%lu,\"max\":%lu}", stN, stOk,
                (unsigned long)(stOk ? stRttSum / stOk : 0), (unsigned long)stRttMax);
-      reply(j);
+      reply(jb);
       stActive = false;
     }
   }
@@ -130,31 +126,34 @@ class Controller {
   bool linkLost(uint32_t now) const { return !linked || (now - lastValid) > HB_TIMEOUT_MS; }
   bool speakable(uint32_t now) const { return linked && (now - lastValid) < SPEAK_WINDOW_MS; }
 
-  void reply(const char *json) {
-    char buf[200];
-    size_t n = rp::frame(buf, sizeof buf, json);
-    if (n) { hk.tx(buf, n); txN++; }
+  // One shared buffer builds every message: json first, then "*CCCC\n" appended in place. The ATmega328P has only 2 KB of RAM,
+  // so no message is ever copied into a second buffer. jb holds the longest reply (ack + health, about 170 bytes with the frame tail).
+  char jb[176];
+  char exb[100];                                              // the extra fields of an ack
+  void reply(const char *json) {                              // json may be jb itself
+    size_t n = strlen(json);
+    if (n + 7 > sizeof jb) return;
+    if (json != jb) memcpy(jb, json, n + 1);
+    snprintf(jb + n, 7, "*%04X\n", rp::crc16((const uint8_t *)jb, n));
+    hk.tx(jb, n + 6);
+    txN++;
   }
   void nack(bool hasId, long id, const char *err) {
-    char j[96];
-    if (hasId) snprintf(j, sizeof j, "{\"v\":1,\"t\":\"nack\",\"id\":%ld,\"err\":\"%s\"}", id, err);
-    else snprintf(j, sizeof j, "{\"v\":1,\"t\":\"nack\",\"err\":\"%s\"}", err);
-    reply(j);
+    if (hasId) snprintf(jb, sizeof jb, "{\"v\":1,\"t\":\"nack\",\"id\":%ld,\"err\":\"%s\"}", id, err);
+    else snprintf(jb, sizeof jb, "{\"v\":1,\"t\":\"nack\",\"err\":\"%s\"}", err);
+    reply(jb);
   }
   void ack(long id, const char *extra, uint32_t now) {
-    char j[160];
-    snprintf(j, sizeof j, "{\"v\":1,\"t\":\"ack\",\"id\":%ld,\"ok\":1,\"mask\":%u,\"up\":%lu%s}", id, relayMask, (unsigned long)(now / 1000), extra);
-    reply(j);
+    snprintf(jb, sizeof jb, "{\"v\":1,\"t\":\"ack\",\"id\":%ld,\"ok\":1,\"mask\":%u,\"up\":%lu%s}", id, relayMask, (unsigned long)(now / 1000), extra);
+    reply(jb);
   }
   void evtRelay(uint8_t ch, const char *why) {
-    char j[120];
-    snprintf(j, sizeof j, "{\"v\":1,\"t\":\"evt\",\"e\":\"relay\",\"ch\":%u,\"on\":%u,\"why\":\"%s\",\"mask\":%u}", ch + 1, (relayMask >> ch) & 1, why, relayMask);
-    reply(j);
+    snprintf(jb, sizeof jb, "{\"v\":1,\"t\":\"evt\",\"e\":\"relay\",\"ch\":%u,\"on\":%u,\"why\":\"%s\",\"mask\":%u}", ch + 1, (relayMask >> ch) & 1, why, relayMask);
+    reply(jb);
   }
   void evtFailsafe() {
-    char j[120];
-    snprintf(j, sizeof j, "{\"v\":1,\"t\":\"evt\",\"e\":\"failsafe\",\"why\":\"hb_timeout\",\"mask\":%u}", relayMask);
-    reply(j);
+    snprintf(jb, sizeof jb, "{\"v\":1,\"t\":\"evt\",\"e\":\"failsafe\",\"why\":\"hb_timeout\",\"mask\":%u}", relayMask);
+    reply(jb);
   }
   void setRelay(uint8_t ch, bool on) {
     if (on) relayMask |= (uint8_t)(1u << ch); else relayMask &= (uint8_t)~(1u << ch);
@@ -166,17 +165,15 @@ class Controller {
     char op[10] = "";
     rp::str(body, "op", op, sizeof op);
     if (!strcmp(op, "hello")) {
-      char x[80];
-      snprintf(x, sizeof x, ",\"fw\":\"%s\",\"relays\":%d,\"rst\":\"%s\",\"bad\":%lu", fw, CTRL_RELAYS, rst, (unsigned long)bad);
-      ack(id, x, now);
+      snprintf(exb, sizeof exb, ",\"fw\":\"%s\",\"relays\":%d,\"rst\":\"%s\",\"bad\":%lu", fw, CTRL_RELAYS, rst, (unsigned long)bad);
+      ack(id, exb, now);
     } else if (!strcmp(op, "status")) {
       ack(id, "", now);
     } else if (!strcmp(op, "health")) {                       // counters and sensors, for the kiosk's health page
-      char x[140];
-      snprintf(x, sizeof x, ",\"fw\":\"%s\",\"rst\":\"%s\",\"rx\":%lu,\"tx\":%lu,\"bad\":%lu,\"vdd\":%d,\"temp\":%d",
+      snprintf(exb, sizeof exb, ",\"fw\":\"%s\",\"rst\":\"%s\",\"rx\":%lu,\"tx\":%lu,\"bad\":%lu,\"vdd\":%d,\"temp\":%d",
                fw, rst, (unsigned long)rxOk, (unsigned long)txN, (unsigned long)bad, vdd, temp);
-      ack(id, x, now);
-    } else if (!strcmp(op, "selftest")) {                     // "ping me n times": the STM32 -> ESP32 half of the health check
+      ack(id, exb, now);
+    } else if (!strcmp(op, "selftest")) {                     // "ping me n times": the controller -> ESP32 half of the health check
       long n = 10;
       rp::num(body, "n", &n);
       if (n < 1 || n > ST_MAX) { nack(true, id, "args"); return; }

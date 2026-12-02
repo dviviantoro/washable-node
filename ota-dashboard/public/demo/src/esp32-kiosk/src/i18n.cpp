@@ -111,7 +111,7 @@ static const Tr TABLE[] = {
   { "Hapus semua pengaturan", "Erase all settings" }, { "Tap lagi untuk konfirmasi!", "Tap again to confirm!" },
   { "Pengaturan", "Settings" },
   { "Form web (buka dari PC)", "Web form (open from PC)" },
-  { "Kesehatan STM32", "STM32 health" }, { "Tes relay", "Relay test" },
+  { "Kesehatan relay", "Relay health" }, { "Tes relay", "Relay test" },
   { "Kecerahan layar", "Screen brightness" }, { "Mode demo", "Demo mode" },
   { "Reset pabrik", "Factory reset" }, { "Mulai ulang perangkat", "Restart device" }, { "Info perangkat", "Device info" },
   // ---- device info
@@ -140,18 +140,18 @@ static const Tr TABLE[] = {
   { "Alamat", "Address" },
   { "Isi dari PC: pemilik, ID pemilik, ID mesin,\nserver API, kunci API, URL OTA.", "Set from a PC: owner, IDs,\nAPI server and key, OTA URL." },
   { "PIN admin (bawaan!)", "Admin PIN (default!)" },
-  // ---- STM32 health
+  // ---- Relay health
   { "menguji...", "testing..." }, { "belum diuji", "not tested" }, { "sehat", "healthy" }, { "perhatian", "attention" }, { "ada gangguan", "problem" },
   { "menunggu...", "waiting..." }, { "tidak ada hasil", "no result" },
   { "nyala normal", "normal start" }, { "tombol reset", "reset button" }, { "tidak ada laporan", "no report" }, { "tidak tersedia", "not available" },
-  { "Menguji...", "Testing..." }, { "ESP32 ping ke STM32", "ESP32 pings STM32" }, { "STM32 ping ke ESP32", "STM32 pings ESP32" },
-  { "meminta laporan STM32", "requesting STM32 report" },
-  { "GANGGUAN", "PROBLEM" }, { "STM32 tidak menjawab, cek kabel", "STM32 not answering, check wires" },
+  { "Menguji...", "Testing..." }, { "ESP32 ping ke kontroler", "ESP32 pings controller" }, { "Kontroler ping ke ESP32", "Controller pings ESP32" },
+  { "meminta laporan kontroler", "requesting controller report" },
+  { "GANGGUAN", "PROBLEM" }, { "Relay tidak menjawab, cek kabel", "Relay not answering, check wires" },
   { "ada pemeriksaan yang gagal", "a check failed" },
   { "PERHATIAN", "ATTENTION" }, { "jalan, tapi ada yang perlu dicek", "works, but needs a look" },
   { "SEHAT", "HEALTHY" }, { "koneksi dua arah baik", "two-way link is good" },
-  { "Koneksi serial", "Serial link" }, { "Ping ke STM32", "Ping to STM32" }, { "Ping dari STM32", "Ping from STM32" },
-  { "Frame rusak", "Bad frames" }, { "Restart STM32", "STM32 restart" }, { "Frame STM32", "STM32 frames" }, { "Sensor MCU", "MCU sensor" },
+  { "Koneksi serial", "Serial link" }, { "Ping ke relay", "Ping to relay" }, { "Ping dari relay", "Ping from relay" },
+  { "Frame rusak", "Bad frames" }, { "Restart relay", "Relay restart" }, { "Frame relay", "Relay frames" }, { "Sensor MCU", "MCU sensor" },
   { "Uji ulang", "Test again" },
   // ---- OTA screen and messages
   { "Memperbarui\nfirmware", "Updating\nfirmware" },

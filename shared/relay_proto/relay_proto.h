@@ -1,6 +1,6 @@
 #pragma once
 /*
- * washable relay link - shared protocol helpers (ESP32 firmware, STM32 firmware and host tests all include this file).
+ * washable relay link - shared protocol helpers (ESP32 firmware, relay controller firmware and host tests all include this file).
  * Plain C++, no Arduino/HAL dependencies. See docs/relay-protocol.md.
  *
  * Frame on the wire:  {json}*CCCC\n      CCCC = CRC-16/CCITT-FALSE (poly 0x1021, init 0xFFFF) of the json bytes, upper-case hex.
@@ -10,6 +10,10 @@
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
+
+// Serial speed of the link (8N1). 57600 because the 8 MHz Arduino Pro Mini cannot make 115200 accurately (-3.5 % error),
+// while 57600 is within 2.2 %. The ESP32 console shares these wires, so its monitor speed is the same.
+#define RELAY_LINK_BAUD 57600
 
 namespace rp {
 

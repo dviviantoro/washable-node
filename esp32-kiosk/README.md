@@ -1,6 +1,6 @@
 # Nirmala - ESP32 kiosk firmware
 
-> Part of the [washable monorepo](../README.md) (this folder = `esp32-kiosk/`; the relay controller is in [`../stm32-relay/`](../stm32-relay/)).
+> Part of the [washable monorepo](../README.md) (this folder = `esp32-kiosk/`; the relay controller is in [`../promini-relay/`](../promini-relay/)).
 
 Touch-screen kiosk firmware for the **ESP32-3248S035** (3.5" 320x480 ST7796 display, GT911 capacitive touch, on-board RGB LED).
 Customers pick a wash or dry program, pay with **QRIS**, and watch an animated progress screen while the machine runs.
@@ -26,7 +26,7 @@ Every page of the kiosk (320x480 portrait). They are rendered on a PC from the *
 <tr><td align="center"><img src="../docs/img/screens/member-phone.png" width="150"><br><sub>Phone number</sub></td><td align="center"><img src="../docs/img/screens/member-check.png" width="150"><br><sub>Checking member</sub></td><td align="center"><img src="../docs/img/screens/member-otp.png" width="150"><br><sub>WhatsApp code</sub></td><td align="center"><img src="../docs/img/screens/member-home.png" width="150"><br><sub>Member home</sub></td><td align="center"><img src="../docs/img/screens/cycle-wash.png" width="150"><br><sub>Wash programs</sub></td></tr>
 <tr><td align="center"><img src="../docs/img/screens/cycle-dry.png" width="150"><br><sub>Dry programs</sub></td><td align="center"><img src="../docs/img/screens/pay.png" width="150"><br><sub>QRIS payment</sub></td><td align="center"><img src="../docs/img/screens/success.png" width="150"><br><sub>Payment success</sub></td><td align="center"><img src="../docs/img/screens/run-wash.png" width="150"><br><sub>Washing</sub></td><td align="center"><img src="../docs/img/screens/run-dry.png" width="150"><br><sub>Drying</sub></td></tr>
 <tr><td align="center"><img src="../docs/img/screens/done.png" width="150"><br><sub>Cycle done</sub></td><td align="center"><img src="../docs/img/screens/pin.png" width="150"><br><sub>Admin PIN</sub></td><td align="center"><img src="../docs/img/screens/settings.png" width="150"><br><sub>Settings</sub></td><td align="center"><img src="../docs/img/screens/wifi.png" width="150"><br><sub>Wi-Fi</sub></td><td align="center"><img src="../docs/img/screens/web.png" width="150"><br><sub>Form web (QR + address)</sub></td></tr>
-<tr><td align="center"><img src="../docs/img/screens/health-ok.png" width="150"><br><sub>STM32 health: healthy</sub></td><td align="center"><img src="../docs/img/screens/health-warn.png" width="150"><br><sub>STM32 health: attention</sub></td><td align="center"><img src="../docs/img/screens/info.png" width="150"><br><sub>Device info (top)</sub></td><td align="center"><img src="../docs/img/screens/info-3.png" width="150"><br><sub>Device info (controller, cycles)</sub></td><td align="center"><img src="../docs/img/screens/ota.png" width="150"><br><sub>Firmware update</sub></td></tr>
+<tr><td align="center"><img src="../docs/img/screens/health-ok.png" width="150"><br><sub>Relay health: healthy</sub></td><td align="center"><img src="../docs/img/screens/health-warn.png" width="150"><br><sub>Relay health: attention</sub></td><td align="center"><img src="../docs/img/screens/info.png" width="150"><br><sub>Device info (top)</sub></td><td align="center"><img src="../docs/img/screens/info-3.png" width="150"><br><sub>Device info (controller, cycles)</sub></td><td align="center"><img src="../docs/img/screens/ota.png" width="150"><br><sub>Firmware update</sub></td></tr>
 </table>
 
 ### English
@@ -35,7 +35,7 @@ The same pages in English (the **EN** button on the first page):
 
 <table>
 <tr><td align="center"><img src="../docs/img/screens-en/idle.png" width="150"><br><sub>Idle</sub></td><td align="center"><img src="../docs/img/screens-en/service.png" width="150"><br><sub>Choose service</sub></td><td align="center"><img src="../docs/img/screens-en/cycle-wash.png" width="150"><br><sub>Wash programs</sub></td><td align="center"><img src="../docs/img/screens-en/pay.png" width="150"><br><sub>QRIS payment</sub></td><td align="center"><img src="../docs/img/screens-en/run-wash.png" width="150"><br><sub>Washing</sub></td></tr>
-<tr><td align="center"><img src="../docs/img/screens-en/member-ask.png" width="150"><br><sub>Member?</sub></td><td align="center"><img src="../docs/img/screens-en/member-home.png" width="150"><br><sub>Member home</sub></td><td align="center"><img src="../docs/img/screens-en/settings.png" width="150"><br><sub>Settings</sub></td><td align="center"><img src="../docs/img/screens-en/info.png" width="150"><br><sub>Device info</sub></td><td align="center"><img src="../docs/img/screens-en/health-ok.png" width="150"><br><sub>STM32 health</sub></td></tr>
+<tr><td align="center"><img src="../docs/img/screens-en/member-ask.png" width="150"><br><sub>Member?</sub></td><td align="center"><img src="../docs/img/screens-en/member-home.png" width="150"><br><sub>Member home</sub></td><td align="center"><img src="../docs/img/screens-en/settings.png" width="150"><br><sub>Settings</sub></td><td align="center"><img src="../docs/img/screens-en/info.png" width="150"><br><sub>Device info</sub></td><td align="center"><img src="../docs/img/screens-en/health-ok.png" width="150"><br><sub>Relay health</sub></td></tr>
 </table>
 
 ## Features
@@ -49,11 +49,11 @@ The same pages in English (the **EN** button on the first page):
 - **Membership** (demo data, see below): phone number, WhatsApp code, points, coupons and vouchers.
 - **Animated UI on every page** (bubbles, waves, tumbling drum, heat, confetti), tuned to run smoothly (20-65 refreshes/s measured on the device).
 - **Admin settings** behind a 6-digit PIN: Wi-Fi, PIN, brightness, demo mode, device info, factory reset, restart.
-- **Settings rows** (each opens its own page): Wi-Fi, **Form web** (QR code and address), PIN, **Kesehatan STM32**, relay test, brightness, demo mode, factory reset, restart, **Info perangkat**.
+- **Settings rows** (each opens its own page): Wi-Fi, **Form web** (QR code and address), PIN, **Kesehatan relay**, relay test, brightness, demo mode, factory reset, restart, **Info perangkat**.
 - **PC web form** (`http://nirmala-<id>.local`) for owner, owner ID, machine ID, API URL, API key and OTA URL.
 - **Automatic OTA updates** from GitHub Releases, with SHA-256 check and rollback.
 - **RGB status LED** (see colour code).
-- **Relay controller link** to an STM32 over serial JSON (8 relays: 4 wash, 4 dry), with an installer **Tes relay** page. See [Relay controller](#relay-controller-stm32).
+- **Relay controller link** to an Arduino Pro Mini over serial JSON (8 relays: 4 wash, 4 dry), with an installer **Tes relay** page. See [Relay controller](#relay-controller-arduino-pro-mini).
 - **Settings survive updates**: stored in NVS plus a checksummed mirror in flash.
 
 ## Process flow
@@ -168,7 +168,7 @@ git tag v1.2.0 && git push origin v1.2.0
 
 The workflow `.github/workflows/esp32-release.yml` (tags `v*`) builds this folder and attaches `firmware.bin` and `manifest.json` to the release.
 Locally, from the repo root: `python3 tools/release.py 1.2.0 --min-version 1.1.0` writes both files to `dist/`.
-Only `v*` tags are kiosk releases: other firmware (e.g. `stm32-v*`) must never become the repository's *latest* release, or the kiosks' OTA URL would point at it (the STM32 workflow publishes with `--latest=false`).
+Only `v*` tags are kiosk releases: other firmware (e.g. `relay-v*`) must never become the repository's *latest* release, or the kiosks' OTA URL would point at it (the STM32 workflow publishes with `--latest=false`).
 `src/version.h` holds `FW_VERSION` (the release script and CI rewrite it).
 
 ## Build and flash
@@ -178,7 +178,7 @@ Requires [PlatformIO](https://platformio.org/). Run these in `esp32-kiosk/` (or 
 ```bash
 pio run                        # build
 pio run -t upload              # flash over USB
-pio device monitor             # serial log, 115200 baud
+pio device monitor             # serial log, 57600 baud
 ```
 
 - The partition table (`min_spiffs.csv`: two 1.9 MB OTA slots + 128 KB SPIFFS) is required for OTA. Changing from another table needs **one USB flash**; do **not** erase flash if you want to keep the saved settings.
@@ -193,35 +193,35 @@ pio device monitor             # serial log, 115200 baud
 | Display (ST7796, SPI) | MOSI 13, MISO 12, SCLK 14, CS 15, DC 2, backlight 27 (PWM, used for brightness and the start-up fade) |
 | Touch (GT911, I2C 0x5D) | SDA 33, SCL 32, INT 21, RST 25 |
 | RGB LED | R 4, G 16, B 17 (active-low) |
-| Relay controller (STM32 serial link) | GPIO1 (TX0) -> STM32 PA3, GPIO3 (RX0) <- STM32 PA2, GND; 115200 8N1 (shared with the USB console, see below) |
+| Relay controller (Pro Mini serial link) | GPIO1 (TX0) -> Pro Mini D0 (RXI), GPIO3 (RX0) <- Pro Mini D1 (TXO), GND; 57600 8N1 (shared with the USB console, see below) |
 | Direct relay pins (legacy) | `RELAY_WASH_PIN` / `RELAY_DRY_PIN` in `src/main.cpp`, disabled (-1); GPIO 21/25/32/33 belong to touch |
 
-## Relay controller (STM32)
+## Relay controller (Arduino Pro Mini)
 
-The ESP32 sends JSON lines (`{...}*CRC16`) over UART0 (GPIO1/GPIO3) to an **STM32G030F6P6** ([WeAct core board](../stm32-relay/README.md), USART2 on PA2/PA3) that switches 8 relays:
-channels 1-4 for the wash machine, 5-8 for the dryer. The ESP32 decides what to switch and when; the STM32 enforces safety (all off at boot, every `on` has a time limit,
+The ESP32 sends JSON lines (`{...}*CRC16`) over UART0 (GPIO1/GPIO3) to an **Arduino Pro Mini 3.3 V / 8 MHz** ([ATmega328P](../promini-relay/README.md), hardware UART on D0/D1) that switches 8 relays:
+channels 1-4 for the wash machine, 5-8 for the dryer. The ESP32 decides what to switch and when; the controller enforces safety (all off at boot, every `on` has a time limit,
 all off if the heartbeat stops for 3 s). Full protocol: [docs/relay-protocol.md](../docs/relay-protocol.md).
 
 ### Wiring to the relay controller
 
 ![System wiring](../docs/img/wiring.svg)
 
-| ESP32-3248S035 (P1 connector) | STM32 (WeAct G030) | Note |
+| ESP32-3248S035 (P1 connector) | Arduino Pro Mini 3.3 V / 8 MHz | Note |
 |---|---|---|
-| IO1 / TX0 | PA3 (USART2 RX) | 3.3 V, 115200 8N1 |
-| IO3 / RX0 | PA2 (USART2 TX) | 3.3 V |
+| IO1 / TX0 | D0 (RXI) | 3.3 V, 57600 8N1 |
+| IO3 / RX0 | D1 (TXO) | 3.3 V |
 | GND | GND | common ground, required |
-| VIN (5 V) | 5V | one shared 5 V supply |
+| VIN (5 V) | RAW | one shared 5 V supply |
 
 GPIO1/3 are the USB console too: log text on the wire is ignored by the controller, and while uploading ESP32 firmware over USB disconnect the TX wire (or use a 1 k series resistor).
-The STM32 pin-to-relay mapping is in the [STM32 README](../stm32-relay/README.md).
+The Pro Mini pin-to-relay mapping is in the [controller README](../promini-relay/README.md). The link runs at 57600 baud (an 8 MHz AVR cannot make 115200 accurately), so the ESP32 serial monitor also uses 57600.
 
 ### Communication
 
 ```mermaid
 sequenceDiagram
   participant K as ESP32 kiosk
-  participant S as STM32 controller
+  participant S as Pro Mini controller
   Note over S: boot: all relays OFF, silent until it hears a frame
   K->>S: cmd hello (fw, machine id)
   S-->>K: ack (fw, relays=8)
@@ -238,13 +238,13 @@ sequenceDiagram
 
 Frame format: `{json}*CRC16\n` (CRC-16/CCITT-FALSE), for example `{"v":1,"t":"hb","seq":42}*9ADA`. Details and error codes: [docs/relay-protocol.md](../docs/relay-protocol.md).
 
-- **Health check**: Settings -> *Kesehatan STM32* runs a check in both directions (10 pings ESP32 -> STM32 with round-trip time, then the STM32 pings the ESP32 10 times, then the controller reports its counters and last restart reason) and shows one verdict (SEHAT / PERHATIAN / GANGGUAN) plus a checklist. Protocol: [docs/relay-protocol.md](../docs/relay-protocol.md#health-check-both-directions). `tools/stm32_sim.py` answers it too.
+- **Health check**: Settings -> *Kesehatan relay* runs a check in both directions (10 pings ESP32 -> controller with round-trip time, then the controller pings the ESP32 10 times, then the controller reports its counters and last restart reason) and shows one verdict (SEHAT / PERHATIAN / GANGGUAN) plus a checklist. Protocol: [docs/relay-protocol.md](../docs/relay-protocol.md#health-check-both-directions). `tools/relay_sim.py` answers it too.
 - **Status**: Settings -> *Tes relay* (6th row) shows the link state and lets the installer switch each of the 8 channels (20 s safety timer; everything off when you leave the page). The Info card shows "Kontroler relay: terhubung (fw ...)".
 - **Cycles drive the relays**: each cycle keeps its channels on through the controller (re-asserted every 5 s with a 20 s safety `ttl`), the cycle clock pauses while the controller does not confirm them, a running cycle survives a restart, and the program list is dimmed ("Mesin belum siap") while the controller is offline (not in demo mode). The per-phase table (`WASH_PHASES` / `DRY_PHASES` in `main.cpp`) is still a placeholder (main motor only); see [docs/production-readiness.md](../docs/production-readiness.md).
-- **STM32 firmware**: [`stm32-relay/`](../stm32-relay/) (PlatformIO, STM32duino, board definition for the WeAct G030F6P6). Relay outputs `PA0, PA1, PA5, PA6, PA7, PA8, PA11, PA12` = channels 1-8 (check against your board before connecting loads), active-high by default (`RELAY_ACTIVE_HIGH`). Build `cd stm32-relay && pio run`, flash with an ST-Link `pio run -t upload`.
-- **Tests without hardware**: `tests/run_host_tests.sh` from the repo root (controller logic, and this firmware's link code against the controller core), and `tools/stm32_sim.py` (pretends to be the STM32 over the ESP32 USB cable).
+- **Controller firmware**: [`promini-relay/`](../promini-relay/) (PlatformIO, atmelavr, Arduino Pro Mini 3.3 V / 8 MHz). Relay outputs `D2` to `D9` = channels 1-8 (check against your board before connecting loads), active-high by default (`RELAY_ACTIVE_HIGH`). Build `cd promini-relay && pio run`, upload through a 3.3 V FTDI adapter with `pio run -t upload`.
+- **Tests without hardware**: `tests/run_host_tests.sh` from the repo root (controller logic, and this firmware's link code against the controller core), and `tools/relay_sim.py` (pretends to be the controller over the ESP32 USB cable).
 
-## Serial debug keys (115200 baud)
+## Serial debug keys (57600 baud)
 
 **Compiled out by default** (add `-DDEBUG_KEYS=1` to `build_flags` for bench work and remove it before a release); the production build ignores them (noise or a device on the UART must never be able to switch relays or skip the OTA gate). Because the serial port is shared with the relay link, a debug key is a **line starting with `#`** (type `#h` and press Enter; send a newline). Plain keys are ignored.
 
@@ -261,14 +261,14 @@ esp32-kiosk/
   platformio.ini      board, pinned platform, LVGL / TFT_eSPI flags, partition table
   src/main.cpp        UI, flows, settings, web form, membership, LED
   src/ota.cpp/.h      OTA check, download, verification, rollback guard
-  src/relay_link.cpp  serial JSON link to the STM32 relay controller
+  src/relay_link.cpp  serial JSON link to the relay controller
   src/version.h       FW_VERSION (rewritten by tools/release.py / the release workflow)
   src/fonts/          Fredoka + Nunito (OFL) as LVGL fonts
   data/cert/          CA certificate bundle embedded for HTTPS
-../shared/relay_proto/  protocol helpers shared with the STM32 firmware (added with -I in platformio.ini)
+../shared/relay_proto/  protocol helpers shared with the controller firmware (added with -I in platformio.ini)
 ../docs/relay-protocol.md  the protocol
 ../tools/release.py    builds firmware.bin + manifest.json
-../tools/stm32_sim.py  pretends to be the STM32 on a serial port (for testing)
+../tools/relay_sim.py   pretends to be the relay controller on a serial port (for testing)
 ```
 
 Libraries: LVGL 8.3, TFT_eSPI. Fonts: Fredoka and Nunito (SIL Open Font License).

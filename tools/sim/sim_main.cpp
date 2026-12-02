@@ -325,7 +325,7 @@ int main(int argc, char **argv) {
     go(SC_SETTINGS); openEdit("PIN admin", "Tepat 6 angka", cfg.pin, 7, true, true, 6, SC_SETTINGS, onCfgSaved); settle(); tapPad(4); tapPad(2); tapPad(7); shot(dir, "edit-pin", 300);
   }
   rl.up = true; rl.helloOk = true; go(SC_RTEST); shot(dir, "relay-test", 500);
-  rl.up = true; rl.helloOk = true; strlcpy(rl.fw, "0.1.0", sizeof rl.fw); strlcpy(rl.rst, "power", sizeof rl.rst);
+  rl.up = true; rl.helloOk = true; strlcpy(rl.fw, "0.2.0", sizeof rl.fw); strlcpy(rl.rst, "power", sizeof rl.rst);
   rl.rxOk = 18234; rl.rxBad = 2; rl.cmdFail = 1; rl.upSec = 5421; rl.mask = 0x02;
   svc = 0; jobStart(0, 1); jobs[0].startMs = g_ms - jobs[0].durMs * 40 / 100;
   go(SC_INFO); shot(dir, "info", 400);

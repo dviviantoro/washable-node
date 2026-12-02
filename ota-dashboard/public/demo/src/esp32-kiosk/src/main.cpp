@@ -420,7 +420,7 @@ static int jobRemainSec(int k, uint32_t now) { return (jobs[k].durMs - jobElapse
 static void jobsApplyRelays() { setRelays(jobs[0].st == JS_RUN, jobs[1].st == JS_RUN); }
 
 // ---- relay phases (placeholder until the wash/dry phase tables are agreed) -------------------------------------------
-// A cycle drives the STM32 relay controller: for each service a list of {from % of the cycle, channels on} (bit0 = CH1).
+// A cycle drives the relay controller: for each service a list of {from % of the cycle, channels on} (bit0 = CH1).
 // The last entry whose `fromPct` has been reached applies. CH1-4 are the wash machine (inlet, motor, drain, soap),
 // CH5-8 the dryer (heater, motor, fan, spare). Default = only the main motor (CH2 / CH6) for the whole cycle.
 struct Phase { uint8_t fromPct, mask; };
@@ -2747,7 +2747,7 @@ static lv_obj_t *buildSettings() {
   mkRow(list, y, 60, LV_SYMBOL_WIFI, "Wi-Fi", C_MINT, evtSetWifi, &setVal[0]);        y += 68;
   mkRow(list, y, 60, LV_SYMBOL_UPLOAD, "Form web (buka dari PC)", C_TEAL, evtSetWeb, &setWebLbl);   y += 68;
   mkRow(list, y, 60, LV_SYMBOL_KEYBOARD, "PIN admin", C_ORANGE, evtSetPin, &setVal[1]); y += 68;
-  mkRow(list, y, 60, LV_SYMBOL_CHARGE, "Kesehatan STM32", C_MINT, evtSetHealth, &setVal[4]);   y += 68;
+  mkRow(list, y, 60, LV_SYMBOL_CHARGE, "Kesehatan relay", C_MINT, evtSetHealth, &setVal[4]);   y += 68;
   mkRow(list, y, 60, LV_SYMBOL_SETTINGS, "Tes relay", C_BLUE, evtSetRelay, &setVal[2]);   y += 68;
 
   // brightness slider row
@@ -2965,8 +2965,8 @@ static lv_obj_t *buildWebInfo() {
   return s;
 }
 
-// ============================== SCREEN: STM32 HEALTH CHECK ==============================
-// Runs the health check of the serial link in both directions: 10 pings ESP32 -> STM32 (round-trip time), then the STM32 pings the
+// ============================== SCREEN: RELAY HEALTH CHECK ==============================
+// Runs the health check of the serial link in both directions: 10 pings ESP32 -> controller (round-trip time), then the controller pings the
 // ESP32 10 times (self-test), then the controller reports its counters. Result: one verdict plus a checklist.
 enum HState : uint8_t { HS_WAIT, HS_OK, HS_WARN, HS_BAD, HS_NA };
 struct HRow { HState st; char val[40]; };
@@ -2988,21 +2988,21 @@ static void healthRows(HRow r[H_ROWS]) {
   if (rh.linkFail || !rl.up || !rl.helloOk) { r[0].st = HS_BAD; strlcpy(r[0].val, "tidak terhubung", sizeof r[0].val); }
   else { r[0].st = HS_OK; snprintf(r[0].val, sizeof r[0].val, "OK · fw %s", rl.fw); }
   if (rh.linkFail) { for (int i = 1; i < H_ROWS; i++) { r[i].st = HS_NA; strlcpy(r[i].val, "-", sizeof r[i].val); } return; }
-  // 2 ESP32 -> STM32
+  // 2 ESP32 -> controller
   if (rh.pingSent) {
     snprintf(r[1].val, sizeof r[1].val, "%u/%u · %lu.%lu ms", rh.pingOk, rh.pingN, (unsigned long)(rh.rttAvgUs / 1000), (unsigned long)(rh.rttAvgUs / 100 % 10));
     if (rh.state == RH_PING && rh.pingSent < rh.pingN) r[1].st = HS_WAIT;
     else r[1].st = rh.pingOk == rh.pingN ? HS_OK : rh.pingOk * 10 >= rh.pingN * 7 ? HS_WARN : HS_BAD;
     if (rh.state == RH_PING && rh.pingSent >= rh.pingN && rh.pingOk < rh.pingN) r[1].st = HS_WAIT;
   }
-  // 3 STM32 -> ESP32
+  // 3 controller -> ESP32
   if (rh.stGot) {
     snprintf(r[2].val, sizeof r[2].val, "%u/%u · %lu ms", rh.stOk, rh.stN, (unsigned long)rh.stRttMs);
     r[2].st = rh.stOk == rh.stN ? HS_OK : rh.stOk * 10 >= rh.stN * 7 ? HS_WARN : HS_BAD;
   } else if (fin || rh.state == RH_QUERY) { r[2].st = HS_BAD; strlcpy(r[2].val, "tidak ada hasil", sizeof r[2].val); }
   // 4 corrupted frames (CRC errors) on either side
   if (rh.infoGot || fin) {
-    snprintf(r[3].val, sizeof r[3].val, "ESP %lu · STM %lu", (unsigned long)rl.rxBad, (unsigned long)rh.ctlBad);
+    snprintf(r[3].val, sizeof r[3].val, "ESP %lu · Relay %lu", (unsigned long)rl.rxBad, (unsigned long)rh.ctlBad);
     uint32_t b = rl.rxBad + rh.ctlBad;
     r[3].st = b == 0 ? HS_OK : b < 10 ? HS_WARN : HS_BAD;
   }
@@ -3039,8 +3039,8 @@ static void healthRefresh() {
   }
   bool busy = rlHealthBusy();
   const char *v; lv_color_t col; const char *sub;
-  if (busy) { v = "Menguji..."; col = C_TEAL; sub = rh.state == RH_PING ? "ESP32 ping ke STM32" : rh.state == RH_SELFTEST ? "STM32 ping ke ESP32" : "meminta laporan STM32"; }
-  else if (rh.linkFail || r[0].st == HS_BAD) { v = "GANGGUAN"; col = hCol(HS_BAD); sub = "STM32 tidak menjawab, cek kabel"; hLastVerdict = 2; }
+  if (busy) { v = "Menguji..."; col = C_TEAL; sub = rh.state == RH_PING ? "ESP32 ping ke kontroler" : rh.state == RH_SELFTEST ? "Kontroler ping ke ESP32" : "meminta laporan kontroler"; }
+  else if (rh.linkFail || r[0].st == HS_BAD) { v = "GANGGUAN"; col = hCol(HS_BAD); sub = "Relay tidak menjawab, cek kabel"; hLastVerdict = 2; }
   else if (bad) { v = "GANGGUAN"; col = hCol(HS_BAD); sub = "ada pemeriksaan yang gagal"; hLastVerdict = 2; }
   else if (warn) { v = "PERHATIAN"; col = hCol(HS_WARN); sub = "jalan, tapi ada yang perlu dicek"; hLastVerdict = 1; }
   else { v = "SEHAT"; col = hCol(HS_OK); sub = "koneksi dua arah baik"; hLastVerdict = 0; }
@@ -3056,7 +3056,7 @@ static void evtHealthRun(lv_event_t *) { if (!rlHealthBusy()) rlHealthStart(); }
 static lv_obj_t *buildHealth() {
   lv_obj_t *s = mkScreen(C_NAVY);
   mkHeader(s, SC_SETTINGS, NULL);
-  lv_obj_t *t = mkLbl(s, "Kesehatan STM32", &f_fredoka_28, C_WHITE);           // 58..93
+  lv_obj_t *t = mkLbl(s, "Kesehatan relay", &f_fredoka_28, C_WHITE);           // 58..93
   lv_obj_set_pos(t, 16, 58);
   lv_obj_t *vb = mkBox(s, 15, 100, 290, 62, C_NAVY2, 18);                      // 100..162
   hVerdict = mkLbl(vb, "", &f_fredoka_28, C_TEAL);
@@ -3069,7 +3069,7 @@ static lv_obj_t *buildHealth() {
   lv_label_set_long_mode(hSub, LV_LABEL_LONG_CLIP);
   lv_obj_set_size(hSub, 270, 20);
   lv_obj_set_pos(hSub, 10, 36);
-  static const char *NAMES[H_ROWS] = { "Koneksi serial", "Ping ke STM32", "Ping dari STM32", "Frame rusak", "Restart STM32", "Frame STM32", "Sensor MCU" };
+  static const char *NAMES[H_ROWS] = { "Koneksi serial", "Ping ke relay", "Ping dari relay", "Frame rusak", "Restart relay", "Frame relay", "Sensor MCU" };
   lv_obj_t *card = mkBox(s, 15, 170, 290, 7 * 36 + 12, C_NAVY2, 18);          // 170..434
   for (int i = 0; i < H_ROWS; i++) {
     int y = 8 + i * 36;
@@ -3142,7 +3142,7 @@ static void startOtaFlow() {
 }
 
 // ============================== SCREEN: RELAY TEST (installer) ==============================
-// Switches the 8 relays of the STM32 controller one by one (20 s safety timer, refreshed while this page is open).
+// Switches the 8 relays of the relay controller one by one (20 s safety timer, refreshed while this page is open).
 static lv_obj_t *rtBtn[8], *rtName[8], *rtState[8], *rtStatus;
 static uint8_t rtWant = 0;
 
@@ -3430,7 +3430,7 @@ static void debugKey(char c);
 #endif
 
 void setup() {
-  Serial.begin(115200);
+  Serial.begin(RELAY_LINK_BAUD);   // also the USB console: the serial monitor must use the same speed
   otaBoot();
   Serial.printf("FW %s running from %s\n", FW_VERSION, esp_ota_get_running_partition()->label);
   spiffsOk = SPIFFS.begin(true);

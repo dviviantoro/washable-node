@@ -93,7 +93,7 @@ static void healthTick(uint32_t now) {
       rhStep = now;
     } else if (rh.pingSent >= rh.pingN && (rh.pingOk >= rh.pingN || now - rhStep > 600)) {
       char a[48];
-      snprintf(a, sizeof a, "\"op\":\"selftest\",\"n\":%u", rh.pingN);       // now ask the STM32 to ping us
+      snprintf(a, sizeof a, "\"op\":\"selftest\",\"n\":%u", rh.pingN);       // now ask the relay controller to ping us
       sendCmd(a);
       rh.state = RH_SELFTEST;
       rhStep = now;
@@ -129,7 +129,7 @@ static void onFrame(char *body, uint32_t now) {
     if ((uint32_t)v + 2 < rl.upSec) { rl.helloOk = false; Serial.println("RL: controller rebooted"); }   // uptime went backwards
     rl.upSec = (uint32_t)v;
   }
-  if (!strcmp(t, "ping")) {                                             // STM32 -> ESP32 half of the health check: echo the number
+  if (!strcmp(t, "ping")) {                                             // relay controller -> ESP32 half of the health check: echo the number
     long n = 0;
     rp::num(body, "n", &n);
     char j[48];
