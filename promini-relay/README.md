@@ -139,6 +139,7 @@ Connect the adapter (**3.3 V!**) to the FTDI header: GND to GND, 3V3 to VCC, its
 Switch the 5 V supply off and unplug the ESP32 TX wire from RXI first.
 
 **From the browser:** open the [firmware flasher](https://dviviantoro.github.io/washable-node/), and press *Flash relay driver*. It writes the firmware, reads it back and asks the controller for its version.
+The same card can then [switch each relay](../web-flasher/README.md#test-the-relays) to check the wiring, without the kiosk.
 
 **With PlatformIO:**
 

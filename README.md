@@ -41,6 +41,8 @@ All pages, wiring and flows: [esp32-kiosk/README.md](esp32-kiosk/README.md) (kio
 | Kiosk (ESP32-3248S035) | USB data cable | *Install kiosk firmware*. Leave *Erase device* unticked to keep Wi-Fi, PIN and settings. |
 | Relay controller (Pro Mini 3.3 V / 8 MHz) | 3.3 V USB-serial adapter on the 6-pin header | *Flash relay driver* |
 
+After flashing, the relay controller's card can also [switch each relay](web-flasher/README.md#test-the-relays) to check the wiring.
+
 The page is rebuilt from `master` whenever a push changes the firmware or the page, so it flashes the newest code, not a tagged release.
 One-time setup (switching GitHub Pages on) and local preview: [web-flasher/README.md](web-flasher/README.md).
 
@@ -58,7 +60,7 @@ pio run -d promini-relay -t upload       # upload through a 3.3 V FTDI adapter
 # tests (no hardware needed)
 ./tests/run_host_tests.sh               # relay controller core + ESP32 link
 tools/sim/screenshots.sh test           # kiosk cycle / relay logic (needs one pio run first)
-node --test web-flasher/test/avr-flash.test.mjs   # the browser's Pro Mini uploader
+node --test web-flasher/test/*.test.mjs           # the browser's Pro Mini uploader and relay tester
 
 # web flasher
 python3 tools/build_flasher.py          # build both firmwares and the page into _site/

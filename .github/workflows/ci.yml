@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: ./tests/run_host_tests.sh
-      - run: node --test web-flasher/test/avr-flash.test.mjs
+      - run: node --test web-flasher/test/*.test.mjs
   esp32-kiosk:
     runs-on: ubuntu-latest
     steps:

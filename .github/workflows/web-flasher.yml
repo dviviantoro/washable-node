@@ -35,7 +35,7 @@ jobs:
       - name: Don't publish what fails its tests
         run: |
           ./tests/run_host_tests.sh
-          node --test web-flasher/test/avr-flash.test.mjs
+          node --test web-flasher/test/*.test.mjs
       - run: python tools/build_flasher.py
       - uses: actions/upload-pages-artifact@v5
         with: { path: _site }

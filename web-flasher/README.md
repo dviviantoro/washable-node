@@ -1,6 +1,6 @@
 # washable - web flasher
 
-A static page that writes both boards over USB from the browser: **<https://dviviantoro.github.io/washable-node/>**.
+A static page that writes both boards over USB from the browser, and [tests the relays](#test-the-relays): **<https://dviviantoro.github.io/washable-node/>**.
 It needs Chrome or Edge on a computer (Web Serial). There is no server of your own to run and no login, and nothing is uploaded from your computer.
 Part of the [washable monorepo](../README.md).
 
@@ -9,13 +9,27 @@ Part of the [washable monorepo](../README.md).
 | Kiosk, ESP32-3248S035 | [ESP Web Tools](https://esphome.github.io/esp-web-tools/): bootloader, partition table, `boot_app0` and the firmware at `0x1000`, `0x8000`, `0xe000`, `0x10000`. The settings area (`0x9000`-`0xDFFF`) is only touched if *Erase device* is ticked. |
 | Relay controller, Pro Mini 3.3 V / 8 MHz | `avr-flash.js` talks to the serial bootloader (57600, then 38400 and 115200 baud), checks the chip is an ATmega328P, writes, reads everything back, then asks the firmware for its version. |
 
+## Test the relays
+
+The relay driver's card has a tester: press **Connect tester**, then press a relay to close it and again to open it.
+It uses the same adapter wires as flashing (kiosk wire off RXI), and the relay board needs its own 5 V supply; if that supply also powers the Pro Mini, leave the adapter's 3V3 wire off.
+The relays are real, so keep the machines switched off unless you mean to run them.
+
+The page talks to the firmware the way the kiosk does ([relay protocol](../docs/relay-protocol.md)), so the driver stays in charge:
+
+- a lit tile is what the driver reports, not only what was pressed;
+- a relay closed here opens by itself after 60 s;
+- **All off** and **Disconnect tester** open everything, and if the page is closed or the cable comes out the driver opens everything within 3 s.
+
+Connecting restarts the board, which also opens all relays. Flashing is blocked while the tester is connected.
+
 ## Publish it (once)
 
 1. On GitHub: **Settings -> Pages -> Build and deployment -> Source: GitHub Actions**.
 2. Push to `master`, or run the **web flasher** workflow from the *Actions* tab.
 
 After that, every push to `master` that changes a firmware or this page rebuilds and publishes it (`.github/workflows/web-flasher.yml`).
-It publishes only if the host tests and the uploader tests pass.
+It publishes only if the host tests and the page's own tests pass.
 The page is public, so anyone with the link can download the firmware; do not build secrets into it.
 
 ## Try it on your computer
@@ -28,8 +42,10 @@ python3 -m http.server -d _site 8000  # then open http://localhost:8000
 ## Tests
 
 ```bash
-node --test web-flasher/test/avr-flash.test.mjs    # uploader against a fake serial port and bootloader, no hardware
+node --test web-flasher/test/*.test.mjs    # from the repo root, no hardware (the relay tester's tests need a C++ compiler)
 ```
+
+The uploader is tested against a fake bootloader; the relay tester against the controller's own logic (`promini-relay/src`) compiled for your computer.
 
 ## If flashing fails
 
@@ -45,6 +61,7 @@ node --test web-flasher/test/avr-flash.test.mjs    # uploader against a fake ser
 index.html, flasher.css   the page, in the kiosk's colours
 app.js                    page logic
 avr-flash.js              Pro Mini uploader (STK500v1 over Web Serial), no page code
+relay-tester.js           switches the relays over the same port, no page code
 test/                     node --test
 package.json              only tells Node these are ES modules
 ../tools/build_flasher.py builds the site; fetches ESP Web Tools and the fonts at pinned versions and checksums

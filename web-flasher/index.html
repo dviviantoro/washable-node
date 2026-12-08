@@ -95,6 +95,7 @@
         </ol>
 
         <button class="go" id="flash-driver" type="button" disabled>Flash relay driver</button>
+        <p class="hint" id="flash-blocked" hidden>Disconnect the tester below to flash.</p>
 
         <div class="progress" id="progress" data-state="idle">
           <svg class="porthole" viewBox="0 0 120 120" role="progressbar" aria-label="Flashing progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
@@ -112,6 +113,25 @@
           <p class="status" id="status" aria-live="polite">Ready. Connect the adapter, then press Flash.</p>
         </div>
         <details class="log"><summary>Log</summary><pre id="log"></pre></details>
+
+        <section class="tester" aria-labelledby="tester-title">
+          <h3 id="tester-title">Test the relays</h3>
+          <p class="alert warn"><b>Real relays, real loads.</b> Keep the washer and dryer switched off unless you mean to run them.</p>
+          <ul class="needs">
+            <li>Flash the driver first, and power the relay board.</li>
+            <li>Same adapter wires as above, kiosk wire still off <b>RXI</b>.</li>
+            <li>If the 5 V supply already powers the Pro Mini, leave the adapter's <b>3V3</b> wire off.</li>
+          </ul>
+          <button class="go" id="test-connect" type="button" disabled>Connect tester</button>
+          <div class="relays">
+            <button class="relay wash" type="button" data-relay="1" aria-pressed="false" disabled><b>Relay 1</b><span>wash · pin A0</span><em>–</em></button>
+            <button class="relay wash" type="button" data-relay="2" aria-pressed="false" disabled><b>Relay 2</b><span>wash · pin A1</span><em>–</em></button>
+            <button class="relay dry" type="button" data-relay="3" aria-pressed="false" disabled><b>Relay 3</b><span>dry · pin D7</span><em>–</em></button>
+            <button class="relay dry" type="button" data-relay="4" aria-pressed="false" disabled><b>Relay 4</b><span>dry · pin D6</span><em>–</em></button>
+          </div>
+          <button class="off" id="test-off" type="button" disabled>All off</button>
+          <p class="status" id="test-status" aria-live="polite">Not connected.</p>
+        </section>
       </article>
     </div>
   </main>

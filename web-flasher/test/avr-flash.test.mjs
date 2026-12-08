@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseHex, crc16, frame, flashAvr, checkController, FlashError, PAGE_SIZE } from '../avr-flash.js';
+import { FakePort } from './fake-port.mjs';
 
 // A stand-in Pro Mini: bootloader for a short time after a DTR reset, then the relay driver firmware.
 class FakeBoard {
@@ -65,35 +66,6 @@ class FakeBoard {
       const ack = JSON.stringify({ v: 1, t: 'ack', id, ok: 1, mask: 0, up: 2, fw: '0.2.0', relays: 8, rst: 'pin' });
       port.deliver(new TextEncoder().encode(`some log text\n${frame(ack)}`));
     }
-  }
-}
-
-// The parts of a Web Serial SerialPort the uploader uses.
-class FakePort {
-  constructor(board) { this.board = board; this.dtr = false; this.opened = []; this.readable = null; }
-  newStream() { this.readable = new ReadableStream({ start: (controller) => { this.source = controller; } }); }
-  async open({ baudRate }) {
-    assert.equal(this.readable, null, 'port opened while already open');
-    this.opened.push(baudRate);
-    this.newStream();
-    this.writable = new WritableStream({ write: (chunk) => this.board.receive(chunk, baudRate, this) });
-  }
-  deliver(bytes) {
-    const source = this.source;
-    setTimeout(() => { try { source.enqueue(bytes); } catch { /* closed meanwhile */ } }, 1);
-  }
-  framingError() {                                  // like Web Serial: this stream fails, a fresh one takes its place
-    const old = this.source;
-    this.newStream();
-    old.error(new Error('framing error'));
-  }
-  async close() {
-    assert.ok(!this.readable.locked && !this.writable.locked, 'port closed while a stream is still locked');
-    this.readable = this.writable = null;
-  }
-  async setSignals({ dataTerminalReady }) {
-    if (dataTerminalReady && !this.dtr) this.board.reset();
-    this.dtr = dataTerminalReady;
   }
 }
 

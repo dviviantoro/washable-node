@@ -53,9 +53,14 @@ export function crc16(text) {
   return c;
 }
 export const frame = (json) => `${json}*${hex(crc16(json), 4).toUpperCase()}\n`;
+export function parseFrame(line) {                 // the message in "{...}*CRC", or null for log text and damaged lines
+  const match = /^(\{.*\})\*([0-9A-F]{4})$/.exec(line);
+  if (!match || crc16(match[1]) !== parseInt(match[2], 16)) return null;
+  try { return JSON.parse(match[1]); } catch { return null; }
+}
 
 // One open serial port: received bytes are buffered and read with a time limit.
-class Link {
+export class Link {
   static async open(port, baudRate) {
     await port.open({ baudRate, bufferSize: 4096 });
     const link = new Link();
@@ -223,10 +228,8 @@ export async function checkController(port, { baud = LINK_BAUD, bootWait = 2500,
       const until = performance.now() + 700;
       let line;
       while ((line = await link.readLine(until - performance.now())) !== null) {
-        const match = /^(\{.*\})\*([0-9A-F]{4})$/.exec(line);
-        if (!match || crc16(match[1]) !== parseInt(match[2], 16)) continue;
-        const message = JSON.parse(match[1]);
-        if (message.t === 'ack' && message.id === id) return message;
+        const message = parseFrame(line);
+        if (message?.t === 'ack' && message.id === id) return message;
       }
     }
     return null;

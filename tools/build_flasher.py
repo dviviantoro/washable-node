@@ -23,7 +23,7 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-PAGE_FILES = ["index.html", "flasher.css", "app.js", "avr-flash.js"]
+PAGE_FILES = ["index.html", "flasher.css", "app.js", "avr-flash.js", "relay-tester.js"]
 KIOSK_ENV = "esp32-3248s035"
 DRIVER_ENV = "promini_3v3_8mhz"
 

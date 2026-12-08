@@ -129,6 +129,36 @@ esp-web-install-button { display: block; }
 }
 .log pre:empty::before { content: "Nothing yet."; }
 
+.tester { margin-top: 26px; padding-top: 22px; border-top: 1px solid var(--ring); }
+h3 { font: 600 25px var(--display); }
+.tester .alert { margin-top: 12px; font-size: 14px; }
+.needs { margin-block: 14px 18px; padding-left: 20px; color: var(--light); font-size: 14px; }
+.needs li { margin-top: 4px; }
+.relays { display: grid; grid-template-rows: auto auto; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; margin-top: 14px; }
+.relay {
+  display: grid; grid-template-columns: 1fr auto; column-gap: 8px; padding: 12px 16px; text-align: left;
+  border: 1.5px solid var(--ring); border-radius: 18px; background: var(--navy); color: var(--text); font: inherit; cursor: pointer;
+  transition: background .15s, border-color .15s, box-shadow .25s;
+}
+.relay.wash { --lamp: var(--aqua); }
+.relay.dry { --lamp: var(--warm); }
+.relay b { font: 600 19px var(--display); }
+.relay span { grid-column: 1; color: var(--muted); font-size: 13px; }
+.relay em { grid-area: 1 / 2 / 3 / 3; align-self: center; color: var(--muted); font: 600 17px var(--display); }
+.relay:hover:not(:disabled) { border-color: var(--lamp); }
+.relay[aria-pressed="true"] { background: var(--lamp); border-color: var(--lamp); color: var(--navy); box-shadow: 0 0 30px -4px var(--lamp); }
+.relay[aria-pressed="true"] :is(span, em) { color: var(--navy); }
+.relay:disabled { opacity: .55; cursor: not-allowed; }
+.off {
+  width: 100%; margin-top: 10px; padding: 11px; border: 1.5px solid var(--bad); border-radius: 999px;
+  background: transparent; color: var(--bad); font: 600 16px var(--display); cursor: pointer;
+}
+.off:hover:not(:disabled) { background: rgb(255 133 118 / .14); }
+.off:disabled { opacity: .45; cursor: not-allowed; }
+#test-status { margin-top: 12px; }
+#test-status[data-state="done"] { color: var(--mint); }
+#test-status[data-state="error"] { color: var(--bad); }
+
 footer { padding-block: 34px 40px; color: var(--muted); font-size: 14px; }
 
 @media (prefers-reduced-motion: reduce) {
