@@ -168,12 +168,14 @@ git tag v1.2.0 && git push origin v1.2.0
 
 The workflow `.github/workflows/esp32-release.yml` (tags `v*`) builds this folder and attaches `firmware.bin` and `manifest.json` to the release.
 Locally, from the repo root: `python3 tools/release.py 1.2.0 --min-version 1.1.0` writes both files to `dist/`.
-Only `v*` tags are kiosk releases: other firmware (e.g. `relay-v*`) must never become the repository's *latest* release, or the kiosks' OTA URL would point at it (the STM32 workflow publishes with `--latest=false`).
+Only `v*` tags are kiosk releases: other firmware (e.g. `relay-v*`) must never become the repository's *latest* release, or the kiosks' OTA URL would point at it (the relay controller workflow publishes with `--latest=false`).
 `src/version.h` holds `FW_VERSION` (the release script and CI rewrite it).
 
 ## Build and flash
 
-Requires [PlatformIO](https://platformio.org/). Run these in `esp32-kiosk/` (or use `pio run -d esp32-kiosk` from the repo root). The platform is pinned (`espressif32@6.12.0`) so every OTA build uses the same core.
+**From the browser:** the [firmware flasher](https://dviviantoro.github.io/washable-node/) installs the kiosk firmware over USB from Chrome or Edge. Unplug the controller's wire from IO3 (RX0) first, and leave *Erase device* unticked to keep the saved settings.
+
+**With [PlatformIO](https://platformio.org/):** run these in `esp32-kiosk/` (or use `pio run -d esp32-kiosk` from the repo root). The platform is pinned (`espressif32@6.12.0`) so every OTA build uses the same core.
 
 ```bash
 pio run                        # build

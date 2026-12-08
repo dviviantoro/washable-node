@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="Write the washable kiosk and relay driver firmware over USB, from the browser.">
+  <title>washable · firmware flasher</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%230a2e3e' stroke='%235ce0d4' stroke-width='2'/%3E%3Cpath d='M7 18q4.5-3 9 0t9 0a9 9 0 0 1-18 0z' fill='%235ce0d4'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="flasher.css">
+</head>
+<body>
+  <div class="bubbles" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+
+  <header class="top">
+    <div class="brand">
+      <svg viewBox="0 0 48 48" aria-hidden="true">
+        <circle cx="24" cy="24" r="22"/>
+        <path d="M10 27q7-5 14 0t14 0a14 14 0 0 1-28 0z"/>
+      </svg>
+      <p><b>washable</b><span>firmware flasher</span></p>
+    </div>
+    <p class="build" id="build" hidden></p>
+  </header>
+
+  <main>
+    <section class="intro">
+      <h1>Two boards, <em>one browser.</em></h1>
+      <p>Connect a board by USB and write its firmware from this page. Do the kiosk and the relay driver one at a time.</p>
+      <p class="alert warn"><b>Switch off the washer and dryer first.</b> Relays can switch while a board is being programmed.</p>
+      <p class="alert bad" id="unsupported" hidden><b>This browser cannot reach USB serial ports.</b> Open this page in Chrome or Edge on a computer.</p>
+    </section>
+
+    <div class="boards">
+      <article class="board kiosk" aria-labelledby="kiosk-title">
+        <header>
+          <div>
+            <p class="eyebrow">Board 1</p>
+            <h2 id="kiosk-title">Kiosk</h2>
+            <p class="sub">ESP32-3248S035 touch screen <span data-version="kiosk"></span></p>
+          </div>
+          <svg class="emblem" viewBox="0 0 64 64" aria-hidden="true">
+            <circle cx="32" cy="32" r="30"/>
+            <rect x="23" y="17" width="18" height="30" rx="3"/>
+            <path d="M27 38q2.5-2 5 0t5 0"/>
+          </svg>
+        </header>
+
+        <ol class="steps">
+          <li>Unplug the relay driver's wire from <b>IO3 (RX)</b> on the kiosk.</li>
+          <li>Connect the kiosk to this computer with a USB <b>data</b> cable.</li>
+          <li>Press <b>Install</b>, pick the serial port and confirm.</li>
+          <li>If asked to erase the device, <b>leave it unticked</b> to keep Wi-Fi, PIN and settings.</li>
+          <li>Plug the IO3 wire back in.</li>
+        </ol>
+
+        <esp-web-install-button manifest="esp32/manifest.json">
+          <button class="go" slot="activate" type="button">Install kiosk firmware</button>
+          <span class="hint" slot="unsupported">Needs Chrome or Edge on a computer.</span>
+          <span class="hint" slot="not-allowed">Open this page over https.</span>
+        </esp-web-install-button>
+        <p class="hint" id="kiosk-hint">No port in the list? Try another cable, or install the CH340 USB driver.</p>
+      </article>
+
+      <article class="board driver" aria-labelledby="driver-title">
+        <header>
+          <div>
+            <p class="eyebrow">Board 2</p>
+            <h2 id="driver-title">Relay driver</h2>
+            <p class="sub">Arduino Pro Mini <b>3.3 V / 8 MHz</b> <span data-version="relay"></span></p>
+          </div>
+          <svg class="emblem" viewBox="0 0 64 64" aria-hidden="true">
+            <circle cx="32" cy="32" r="30"/>
+            <rect x="20" y="22" width="24" height="20" rx="3"/>
+            <path d="M25 22v-5M32 22v-5M39 22v-5M25 42v5M32 42v5M39 42v5"/>
+          </svg>
+        </header>
+
+        <ol class="steps">
+          <li>Switch off the 5 V supply and unplug the kiosk's wire from <b>RXI (D0)</b>.</li>
+          <li>Connect a <b>3.3 V</b> USB-serial adapter to the 6-pin header:
+            <table class="pins">
+              <thead><tr><th scope="col">Adapter</th><th scope="col">Pro Mini</th></tr></thead>
+              <tbody>
+                <tr><td>GND</td><td>GND</td></tr>
+                <tr><td>3V3</td><td>VCC</td></tr>
+                <tr><td>TXD</td><td>RXI</td></tr>
+                <tr><td>RXD</td><td>TXO</td></tr>
+                <tr><td>DTR</td><td>DTR (or GRN)</td></tr>
+              </tbody>
+            </table>
+          </li>
+          <li>Choose your relay board.
+            <fieldset class="choice">
+              <legend>Relay board type</legend>
+              <label><input type="radio" name="level" value="low"><span><b>Active-low</b> A relay switches on when its IN pin is joined to GND. Most 8-channel opto boards.</span></label>
+              <label><input type="radio" name="level" value="high"><span><b>Active-high</b> A relay switches on when its IN pin gets 3.3 V.</span></label>
+            </fieldset>
+            <p class="hint">The wrong choice turns all 8 relays on at power-up. Not sure? Try it with the loads disconnected.</p>
+          </li>
+          <li>Press <b>Flash</b> and pick the adapter's port.</li>
+          <li>Unplug the adapter, then plug the kiosk's wire back into RXI.</li>
+        </ol>
+
+        <button class="go" id="flash-driver" type="button" disabled>Flash relay driver</button>
+
+        <div class="progress" id="progress" data-state="idle">
+          <svg class="porthole" viewBox="0 0 120 120" role="progressbar" aria-label="Flashing progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <defs><clipPath id="glass"><circle cx="60" cy="60" r="45"/></clipPath></defs>
+            <circle class="rim" cx="60" cy="60" r="55"/>
+            <circle class="glass" cx="60" cy="60" r="45"/>
+            <g clip-path="url(#glass)">
+              <g class="level" id="water">
+                <path class="water" d="M-60 0q15-7 30 0t30 0t30 0t30 0t30 0t30 0t30 0t30 0V130H-60z"/>
+              </g>
+            </g>
+            <path class="shine" d="M29 45a34 34 0 0 1 22-18"/>
+            <text id="percent" x="60" y="68" text-anchor="middle"></text>
+          </svg>
+          <p class="status" id="status" aria-live="polite">Choose the relay board type to begin.</p>
+        </div>
+        <details class="log"><summary>Log</summary><pre id="log"></pre></details>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <p>Your browser writes the firmware over USB. Nothing is uploaded.</p>
+    <p><a id="repo" hidden>Source, wiring diagrams and protocol on GitHub</a></p>
+  </footer>
+
+  <script type="module" src="vendor/esp-web-tools/install-button.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

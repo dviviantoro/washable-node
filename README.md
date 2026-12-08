@@ -7,14 +7,15 @@ and an Arduino Pro Mini controller that switches the relays of the wash machine 
 esp32-kiosk/   ESP32-3248S035 kiosk firmware      (PlatformIO, Arduino, LVGL)       -> esp32-kiosk/README.md
 promini-relay/ Arduino Pro Mini relay controller   (PlatformIO, atmelavr)              -> promini-relay/README.md
 shared/        code used by both firmwares        (relay_proto: CRC, framing, JSON field helpers)
+web-flasher/   page that flashes both boards      (static, published to GitHub Pages)   -> web-flasher/README.md
 tests/         host tests that span both projects (run_host_tests.sh, integration/)
 docs/          relay-protocol.md                  the ESP32 <-> relay controller serial JSON protocol
 docs/img/      screenshots (screens = kiosk, dashboard = OTA dashboard: every page) and wiring / pinout drawings
 ota-server/    self-hosted OTA backend            (Node + SQLite, serves manifest.json / firmware.bin) -> ota-server/README.md
 ota-dashboard/ admin UI for it                    (Next.js, deployed on Vercel)      -> ota-dashboard/README.md
-tools/         release.py (kiosk release builder), relay_sim.py (relay controller simulator), dashboard-shots/ (regenerates the dashboard screenshots),
+tools/         release.py (kiosk release builder), build_flasher.py (web flasher), relay_sim.py (relay controller simulator), dashboard-shots/ (regenerates the dashboard screenshots),
                sim/ (renders the kiosk screens on a PC), diagrams/ (generates the SVG drawings)
-.github/       CI (build + tests) and the release workflows
+.github/       CI (build + tests), the release workflows and the web flasher publish
 washable.code-workspace   VS Code multi-root workspace (one PlatformIO project per folder)
 ```
 
@@ -31,6 +32,18 @@ washable.code-workspace   VS Code multi-root workspace (one PlatformIO project p
 
 All pages, wiring and flows: [esp32-kiosk/README.md](esp32-kiosk/README.md) (kiosk, screenshots, serial link) and [promini-relay/README.md](promini-relay/README.md) (board pinout, relay wiring, controller flow).
 
+## Flash from the browser
+
+**<https://dviviantoro.github.io/washable-node/>** writes both boards from Chrome or Edge on a computer: no PlatformIO, no server, no login.
+
+| Board | You need | On the page |
+|---|---|---|
+| Kiosk (ESP32-3248S035) | USB data cable | *Install kiosk firmware*. Leave *Erase device* unticked to keep Wi-Fi, PIN and settings. |
+| Relay controller (Pro Mini 3.3 V / 8 MHz) | 3.3 V USB-serial adapter on the 6-pin header | Choose an **active-low** or **active-high** relay board, then *Flash relay driver*. |
+
+The page is rebuilt from `master` whenever a push changes the firmware or the page, so it flashes the newest code, not a tagged release.
+One-time setup (switching GitHub Pages on) and local preview: [web-flasher/README.md](web-flasher/README.md).
+
 ## Quick start
 
 ```bash
@@ -40,11 +53,16 @@ pio run -d esp32-kiosk -t upload        # flash over USB
 
 # relay controller firmware
 pio run -d promini-relay                 # build
-pio run -d promini-relay -t upload       # upload through a 3.3 V FTDI adapter
+pio run -d promini-relay -t upload       # upload through a 3.3 V FTDI adapter (active-high relay board)
+pio run -d promini-relay -e promini_3v3_8mhz_active_low -t upload   # the same for an active-low relay board
 
 # tests (no hardware needed)
 ./tests/run_host_tests.sh               # relay controller core + ESP32 link
 tools/sim/screenshots.sh test           # kiosk cycle / relay logic (needs one pio run first)
+node --test web-flasher/test/avr-flash.test.mjs   # the browser's Pro Mini uploader
+
+# web flasher
+python3 tools/build_flasher.py          # build both firmwares and the page into _site/
 ```
 
 Regenerate the screenshots after a UI change with `tools/sim/screenshots.sh` (needs one `pio run -d esp32-kiosk` first for the LVGL sources) and the drawings with `python3 tools/diagrams/gen_diagrams.py`.
@@ -59,12 +77,13 @@ The serial `#x` debug keys are compiled out of the firmware; for bench work only
 | Tag | What | Workflow |
 |---|---|---|
 | `v1.2.0` | **Kiosk firmware** release. Attaches `firmware.bin` + `manifest.json`; the kiosks update themselves from `releases/latest/download/manifest.json`. | `.github/workflows/esp32-release.yml` |
-| `relay-v0.2.0` | Relay controller firmware (`promini-relay-0.2.0.hex`). Published with `--latest=false` so it can never become the repo's *latest* release. | `.github/workflows/promini-release.yml` |
+| `relay-v0.2.0` | Relay controller firmware (`promini-relay-0.2.0.hex`, the active-high build). Published with `--latest=false` so it can never become the repo's *latest* release. | `.github/workflows/promini-release.yml` |
 
 Keep it that way: the kiosks' OTA URL always resolves to the *latest* release, so only `v*` kiosk releases may be "latest".
 
 **Self-hosted alternative to GitHub:** `ota-server` + `ota-dashboard` serve the same manifest/firmware protocol from your own machine (via a Cloudflare tunnel). The dashboard shows every kiosk (health, firmware, activity), sends a release to **chosen nodes only** (never a broadcast), and has a code editor, a PlatformIO build and a clickable kiosk preview. Point a kiosk's OTA URL at `https://<tunnel-host>/ota/manifest.json` instead of the GitHub URL. Node identity and heartbeats need firmware 1.3.0+ (flash once over USB).
-Every push and pull request runs `.github/workflows/ci.yml` (host tests, ESP32 build, Pro Mini build).
+
+Every push to `master` and every pull request runs `.github/workflows/ci.yml` (host and uploader tests, ESP32 build, both Pro Mini builds).
 
 ## Working on the protocol
 

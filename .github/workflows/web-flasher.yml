@@ -1,0 +1,50 @@
+# Publishes the browser flasher (web-flasher/ + freshly built firmware) to GitHub Pages.
+# One-time setup in the repository: Settings -> Pages -> Build and deployment -> Source: "GitHub Actions".
+name: web flasher
+on:
+  push:
+    branches: [master]
+    paths:
+      - "esp32-kiosk/**"
+      - "promini-relay/**"
+      - "shared/**"
+      - "web-flasher/**"
+      - "tools/build_flasher.py"
+      - ".github/workflows/web-flasher.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v6
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-flasher-${{ hashFiles('esp32-kiosk/platformio.ini', 'promini-relay/platformio.ini') }}
+      - run: pip install platformio
+      - name: Don't publish what fails its tests
+        run: |
+          ./tests/run_host_tests.sh
+          node --test web-flasher/test/avr-flash.test.mjs
+      - run: python tools/build_flasher.py
+      - uses: actions/upload-pages-artifact@v5
+        with: { path: _site }
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

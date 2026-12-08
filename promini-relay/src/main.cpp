@@ -13,7 +13,9 @@
 #include "ctrl_core.h"
 
 #define FW_VERSION          "0.2.0"
+#ifndef RELAY_ACTIVE_HIGH                          // set to 0 by the _active_low environment in platformio.ini
 #define RELAY_ACTIVE_HIGH   1                      // 0 for relay boards that switch on with a LOW input
+#endif
 
 // Relay outputs, channel 1..8 = D2..D9 (D0/D1 are the serial link, D13 is the on-board LED).
 static const uint8_t RELAY_PIN[CTRL_RELAYS] = { 2, 3, 4, 5, 6, 7, 8, 9 };

@@ -3,12 +3,12 @@
 Firmware for an **Arduino Pro Mini 3.3 V / 8 MHz** (ATmega328P, 32 KB flash, 2 KB RAM) that switches 8 relays for the washable kiosk:
 channels 1-4 wash machine, 5-8 dryer. It talks JSON lines to the kiosk ESP32 over the hardware UART and enforces the safety rules itself.
 Part of the [washable monorepo](../README.md); protocol: [../docs/relay-protocol.md](../docs/relay-protocol.md).
-(This controller replaced an STM32G030 board; the protocol and the kiosk did not change except for the serial speed, see below.)
 
 ## The board
 
 Use the **3.3 V / 8 MHz** Pro Mini, so its serial pins talk to the ESP32 directly. The **5 V / 16 MHz** version would need a level shifter on its TX line.
-There is no USB port on the Pro Mini: upload with a **3.3 V FTDI / USB-serial adapter** on the 6-pin header (the board must have the Optiboot bootloader, which most current boards do).
+There is no USB port on the Pro Mini: flash it through a **3.3 V FTDI / USB-serial adapter** on the 6-pin header, [from the browser](https://dviviantoro.github.io/washable-node/) or with PlatformIO (see [Build and flash](#build-and-flash)).
+The 3.3 V board normally ships with the old Arduino bootloader (ATmegaBOOT, 57600 baud). Flashing works with it and with Optiboot, but read the [watchdog warning](#safety-rules) before field use.
 
 ### Pins used by this firmware
 
@@ -34,7 +34,7 @@ D13 (on-board LED) and A0-A3, D10-D12 are left free. The mapping is one array, `
 The ESP32 console shares these wires, so its serial monitor runs at 57600 as well.
 **Check the pins against your board's silkscreen before connecting loads.**
 
-- Relays are active-high by default (`RELAY_ACTIVE_HIGH`); many relay modules are active-low, set it to 0 if the relays click on at power-up.
+- Relay boards differ. The default build is **active-high**; for an **active-low** board (most 8-channel opto modules) build `promini_3v3_8mhz_active_low`, or choose it on the flasher page. If all 8 relays click on at power-up, you flashed the other one.
 - For about a second after power-up (while the bootloader waits) the pins float as inputs. Relay boards with an optocoupler input normally ignore that; if yours clicks, add a 10 k resistor from each input to its idle level.
 - Use an opto-isolated relay board, fuses, and a hardware emergency stop that does not depend on software.
 - D0/D1 are shared between the ESP32 link and the FTDI header: **unplug the ESP32 TX wire while uploading** to the Pro Mini, and unplug the Pro Mini TX wire (D1) while flashing the ESP32 over USB.
@@ -72,10 +72,16 @@ flowchart TD
 
 ### Safety rules
 
-1. All relays off at power-up and after every reset; the 2 s watchdog is enabled (Optiboot is required: some very old Pro Mini bootloaders loop forever after a watchdog reset).
+1. All relays off at power-up and after every reset; the 2 s watchdog is enabled.
 2. No valid frame for 3 s -> all relays off.
 3. Every "on" needs a time limit (`ttl`, 1..7200 s) and switches off by itself.
 4. Silent until it has heard the ESP32 (so flashing the ESP32 over the shared USB lines is not disturbed).
+
+> **Watchdog warning for the stock bootloader.** ATmegaBOOT never switches the watchdog off. After a watchdog reset the chip keeps being reset inside the bootloader:
+> the relays stay off, but the controller does not come back until its **power is removed** (the reset button is not enough).
+> For machines in the field, burn Optiboot once with an ISP programmer (for example from [MiniCore](https://github.com/MCUdude/MiniCore)), then flash this firmware as usual:
+> the browser flasher finds its speed by itself, and for PlatformIO set `upload_speed` to match.
+> This follows from the ATmega328P datasheet and the bootloader's code; it has not been reproduced on a board here.
 
 ## Communication with the ESP32
 
@@ -113,12 +119,19 @@ The kiosk side is `esp32-kiosk/src/relay_link.cpp`; the **Tes relay** page in th
 
 ## Build and flash
 
+Connect the adapter (**3.3 V!**) to the FTDI header: GND to GND, 3V3 to VCC, its RX to TXO, its TX to RXI, DTR to DTR. DTR resets the board into the bootloader; without that wire, press the reset button as the upload starts.
+Switch the 5 V supply off and unplug the ESP32 TX wire from RXI first.
+
+**From the browser:** open the [firmware flasher](https://dviviantoro.github.io/washable-node/), choose your relay board type and press *Flash relay driver*. It writes the firmware, reads it back and asks the controller for its version.
+
+**With PlatformIO:**
+
 ```bash
-pio run                 # build (about 9 KB flash, 1.5 KB RAM)
-pio run -t upload       # upload through the FTDI adapter (set upload_port in platformio.ini if more than one serial port is present)
+pio run                                            # build (about 9 KB flash, 1.5 KB RAM)
+pio run -t upload                                  # active-high relay board (set upload_port if there is more than one serial port)
+pio run -e promini_3v3_8mhz_active_low -t upload   # active-low relay board
 ```
 
-Connect the adapter (3.3 V!) to the FTDI header, matching GND to GND, TXO to its RX and RXI to its TX, then press upload; the DTR line resets the board into the bootloader.
 `pio run` also writes `.pio/build/promini_3v3_8mhz/firmware.hex`, which is the file the release workflow attaches.
 
 RAM is the tight resource (2 KB): every message is built in one shared 176-byte buffer, and the receive line buffer is 160 bytes. Static usage is about 1.5 KB; the deepest call chain adds roughly 250 bytes of stack. Re-check with `pio run` after any change to `ctrl_core.h` (a build alone does not show stack use).
@@ -132,7 +145,7 @@ The host tests run the protocol core only; the AVR-specific parts (`main.cpp`: p
 ## Layout
 
 ```
-platformio.ini      env for the Arduino Pro Mini 3.3 V / 8 MHz (atmelavr, Arduino core)
+platformio.ini      builds for the Pro Mini 3.3 V / 8 MHz: promini_3v3_8mhz (default) and ..._active_low
 src/ctrl_core.h     protocol + safety logic (hardware independent, host-tested)
 src/main.cpp        UART, relay pins, watchdog, reset cause, main loop
 test/               host test driver + test script
