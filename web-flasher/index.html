@@ -90,14 +90,6 @@
               </tbody>
             </table>
           </li>
-          <li>Choose your relay board.
-            <fieldset class="choice">
-              <legend>Relay board type</legend>
-              <label><input type="radio" name="level" value="low"><span><b>Active-low</b> A relay switches on when its IN pin is joined to GND. Most 8-channel opto boards.</span></label>
-              <label><input type="radio" name="level" value="high"><span><b>Active-high</b> A relay switches on when its IN pin gets 3.3 V.</span></label>
-            </fieldset>
-            <p class="hint">The wrong choice turns all 8 relays on at power-up. Not sure? Try it with the loads disconnected.</p>
-          </li>
           <li>Press <b>Flash</b> and pick the adapter's port.</li>
           <li>Unplug the adapter, then plug the kiosk's wire back into RXI.</li>
         </ol>
@@ -117,7 +109,7 @@
             <path class="shine" d="M29 45a34 34 0 0 1 22-18"/>
             <text id="percent" x="60" y="68" text-anchor="middle"></text>
           </svg>
-          <p class="status" id="status" aria-live="polite">Choose the relay board type to begin.</p>
+          <p class="status" id="status" aria-live="polite">Ready. Connect the adapter, then press Flash.</p>
         </div>
         <details class="log"><summary>Log</summary><pre id="log"></pre></details>
       </article>

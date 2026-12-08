@@ -3,6 +3,7 @@
 
 RelayLink rl = {};
 RlHealth rh = {};
+RlMeter rlMeters[2] = {};
 static uint16_t healthId = 0, selfId = 0;
 static uint32_t rhNext = 0, rhStep = 0, rhPingAt[10] = {}, rhRttSum = 0;
 static bool rhGot[10] = {};
@@ -62,11 +63,23 @@ bool rlRelay(uint8_t onMask, uint8_t offMask, uint16_t ttlSec) {
 }
 bool rlAllOff() { return sendCmd("\"op\":\"alloff\""); }
 bool rlStatus() { return sendCmd("\"op\":\"status\""); }
+void rlMeterAsk(uint8_t n) {              // like the heartbeat: no retries, the next ask replaces a lost one
+  char j[40];
+  snprintf(j, sizeof j, "{\"v\":1,\"t\":\"meter\",\"n\":%u}", n);
+  sendJson(j);
+}
+bool rlMeterAddr(uint8_t n) {
+  char args[40];
+  snprintf(args, sizeof args, "\"op\":\"meteraddr\",\"addr\":%u", n);
+  rl.lastErr[0] = 0;
+  return sendCmd(args);
+}
 
 void rlBegin(const char *machineId, const char *fwVersion) {
   strlcpy(gMachine, machineId ? machineId : "", sizeof gMachine);
   strlcpy(gFw, fwVersion ? fwVersion : "", sizeof gFw);
   memset(&rl, 0, sizeof rl);
+  memset(rlMeters, 0, sizeof rlMeters);
   lastHello = millis() - 2000;
 }
 void rlHealthStart() {
@@ -145,6 +158,17 @@ static void onFrame(char *body, uint32_t now) {
       if (r > rh.rttMaxUs) rh.rttMaxUs = r;
       rh.rttAvgUs = rhRttSum / rh.pingOk;
     }
+  } else if (!strcmp(t, "meter")) {                                     // readings of one power meter
+    long n = 0, v = 0;
+    if (rp::num(body, "n", &n) && n >= 1 && n <= 2) {
+      RlMeter &m = rlMeters[n - 1];
+      m = RlMeter();
+      m.live = rp::num(body, "live", &v) && v;
+      if (rp::num(body, "dv", &v)) m.decivolts = (uint16_t)v;
+      if (rp::num(body, "ma", &v)) m.milliamps = (uint32_t)v;
+      if (rp::num(body, "dw", &v)) m.deciwatts = (uint32_t)v;
+      if (rp::num(body, "wh", &v)) m.wattHours = (uint32_t)v;
+    }
   } else if (!strcmp(t, "ack")) {
     long id = -1;
     if (rp::num(body, "id", &id)) {
@@ -215,6 +239,7 @@ void rlTick(uint32_t now) {
   if (rl.up && now - lastRx > RL_TIMEOUT_MS) {
     rl.up = false;
     rl.helloOk = false;
+    memset(rlMeters, 0, sizeof rlMeters);
     Serial.println("RL: link down");
   }
   if (now - lastHb >= RL_HB_MS) {                                       // heartbeat (the controller answers with its own hb + mask)

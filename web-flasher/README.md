@@ -9,8 +9,6 @@ Part of the [washable monorepo](../README.md).
 | Kiosk, ESP32-3248S035 | [ESP Web Tools](https://esphome.github.io/esp-web-tools/): bootloader, partition table, `boot_app0` and the firmware at `0x1000`, `0x8000`, `0xe000`, `0x10000`. The settings area (`0x9000`-`0xDFFF`) is only touched if *Erase device* is ticked. |
 | Relay controller, Pro Mini 3.3 V / 8 MHz | `avr-flash.js` talks to the serial bootloader (57600, then 38400 and 115200 baud), checks the chip is an ATmega328P, writes, reads everything back, then asks the firmware for its version. |
 
-The relay controller comes in two builds, **active-low** and **active-high**, to match the relay board. The page makes you choose.
-
 ## Publish it (once)
 
 1. On GitHub: **Settings -> Pages -> Build and deployment -> Source: GitHub Actions**.
@@ -40,7 +38,6 @@ node --test web-flasher/test/avr-flash.test.mjs    # uploader against a fake ser
 | No serial port in the list | Use a data cable (not charge-only); install the driver of your USB chip (CH340, CP210x or FTDI). Close serial monitors. |
 | *No bootloader answered* | TXO to the adapter's RX and RXI to its TX, GND connected, the kiosk wire off RXI. Without a DTR wire, press reset when the page asks. A controller stuck after a [watchdog reset](../promini-relay/README.md#watchdog) needs its power removed first. |
 | Written, but *the driver does not answer* | Is it really the 3.3 V / 8 MHz Pro Mini? A 5 V / 16 MHz board accepts the upload, then runs this firmware twice as fast and talks at the wrong speed. |
-| All relays click on at power-up | You flashed the other relay board type. Flash again with the other choice. |
 
 ## Files
 

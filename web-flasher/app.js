@@ -3,7 +3,6 @@ import { parseHex, flashAvr, checkController, FlashError } from './avr-flash.js'
 
 const $ = (selector) => document.querySelector(selector);
 const button = $('#flash-driver');
-const radios = [...document.querySelectorAll('input[name=level]')];
 const supported = 'serial' in navigator;
 let build = {};
 let busy = false;
@@ -25,13 +24,11 @@ function log(line) {
 }
 
 function enable() {
-  button.disabled = busy || !supported || !radios.some((r) => r.checked);
-  radios.forEach((r) => { r.disabled = busy; });
+  button.disabled = busy || !supported;
 }
 
 async function flash() {
-  const level = radios.find((r) => r.checked)?.value;
-  if (!level || busy) return;
+  if (busy) return;
   let port;
   try { port = await navigator.serial.requestPort(); } catch { return; }      // the port dialog was closed
 
@@ -41,10 +38,10 @@ async function flash() {
   let done = 0;
   try {
     show('busy', 'Connecting to the bootloader…', 0);
-    const response = await fetch(`promini/relay-active-${level}.hex`, { cache: 'no-store' });
+    const response = await fetch('promini/relay.hex', { cache: 'no-store' });
     if (!response.ok) throw new FlashError(`Could not load the firmware file (HTTP ${response.status}).`);
     const image = parseHex(await response.text());
-    log(`Relay driver ${build.relay ?? ''} for an active-${level} relay board.`);
+    log(`Relay driver ${build.relay ?? ''}.`);
     await flashAvr(port, image, {
       log: (message) => { log(message); show('busy', message); },
       progress: (phase, at, total) => {
@@ -65,10 +62,6 @@ async function flash() {
   }
 }
 
-radios.forEach((r) => r.addEventListener('change', () => {
-  enable();
-  if (supported) show('idle', 'Ready. Connect the adapter, then press Flash.', 0);
-}));
 button.addEventListener('click', flash);
 window.addEventListener('beforeunload', (event) => { if (busy) event.preventDefault(); });
 

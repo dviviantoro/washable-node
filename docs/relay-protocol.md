@@ -1,6 +1,6 @@
 # Relay link protocol (ESP32 <-> Arduino Pro Mini)
 
-The kiosk (ESP32) drives the relay controller (Arduino Pro Mini 3.3 V / 8 MHz, ATmega328P, 8 relays: channels 1-4 wash, 5-8 dry) over a serial link
+The kiosk (ESP32) drives the relay controller (Arduino Pro Mini 3.3 V / 8 MHz, ATmega328P, 4 relays: 1-2 wash, 3-4 dry, and two power meters) over a serial link
 with one JSON object per line. The ESP32 decides *what* to switch; the controller enforces the safety rules.
 
 ## Wiring
@@ -36,6 +36,8 @@ Every message has `"v":1`. Keys are matched by name, so unknown extra keys are i
 | `{"v":1,"id":1,"t":"cmd","op":"hello","fw":"1.1.0","machine":"03"}` | Handshake; repeated every 2 s until acknowledged. |
 | `{"v":1,"id":12,"t":"cmd","op":"relay","on":[1,2],"off":[3,4],"ttl":10}` | Switch channels. `on` needs `ttl` (1..7200 s): the relay switches itself off after that time unless refreshed with a new command. `on` and `off` may not share a channel. Commands set states, they do not toggle, so a retry is harmless. |
 | `{"v":1,"id":13,"t":"cmd","op":"alloff"}` | All relays off. |
+| `{"v":1,"t":"meter","n":1}` | Ask for the readings of one power meter: `n` 1 = washer, 2 = dryer. No retries; the kiosk asks again. |
+| `{"v":1,"id":17,"t":"cmd","op":"meteraddr","addr":2}` | Give the **one** meter connected to the RS485 line the washer's (1) or dryer's (2) Modbus address. Refused with `two_meters` while both addresses answer. The `ack` means it was sent; the next readings show the result. |
 | `{"v":1,"id":14,"t":"cmd","op":"status"}` | Ask for the current state. |
 | `{"v":1,"t":"ping","n":3}` | Health check: the controller echoes it as `pong` with the same `n`. The ESP32 sends 10 and measures the round-trip time (ESP32 -> controller direction). |
 | `{"v":1,"t":"pong","n":3}` | Answer to a controller `ping` (self-test below). |
@@ -49,12 +51,13 @@ Commands carry an `id`; the ESP32 waits 300 ms for the reply and retries up to 3
 | Message | Meaning |
 |---|---|
 | `{"v":1,"t":"hb","seq":42,"mask":3,"up":120}` | Reply to every heartbeat: relay bitmask (bit0 = channel 1) and controller uptime in seconds. If `up` goes backwards the controller rebooted. |
-| `{"v":1,"t":"ack","id":1,"ok":1,"mask":0,"up":5,"fw":"0.1.0","relays":8}` | Command done (`fw`, `relays`, `rst` (reset cause: `power` (power-on or brown-out), `pin` (reset button), `iwdg` (watchdog), `soft`, `wwdg`, `other`; the Pro Mini reports `power`, `pin`, `iwdg` and `other`) and `bad` (frames rejected for a bad CRC since boot) only in the `hello` reply). |
+| `{"v":1,"t":"ack","id":1,"ok":1,"mask":0,"up":5,"fw":"0.3.0","relays":4}` | Command done (`fw`, `relays`, `rst` (reset cause: `power` (power-on or brown-out), `pin` (reset button), `iwdg` (watchdog), `soft`, `wwdg`, `other`; the Pro Mini reports `power`, `pin`, `iwdg` and `other`) and `bad` (frames rejected for a bad CRC since boot) only in the `hello` reply). |
 | `{"v":1,"t":"pong","n":3}` | Answer to an ESP32 `ping`. |
+| `{"v":1,"t":"meter","n":1,"live":1,"dv":2304,"ma":12480,"dw":28450,"wh":1234567,"dhz":500,"pf":98}` | Latest readings of that meter: voltage (0.1 V), current (mA), active power (0.1 W), energy total kept by the meter (Wh), frequency (0.1 Hz), power factor (0.01). `{"v":1,"t":"meter","n":1,"live":0}` when it does not answer. |
 | `{"v":1,"t":"ping","n":3}` | Sent by the controller during a self-test, 100 ms apart; the ESP32 answers with `pong`. |
 | `{"v":1,"t":"evt","e":"selftest","n":10,"ok":10,"rtt":12,"max":15}` | End of a self-test: pings sent, answered, average and maximum round-trip time in ms (sent 0.8 s after the last ping at the latest). |
 | `{"v":1,"t":"ack","id":16,"ok":1,...,"rx":4210,"tx":4388,"bad":0,"rst":"power","vdd":0,"temp":0}` | Reply to `health`: valid frames received, frames sent, frames rejected (bad CRC) since boot, last reset cause, and optional sensors (`vdd` in mV, `temp` in C; 0 = not available, as in the current firmware). |
-| `{"v":1,"t":"nack","id":13,"err":"bad_ch"}` | Command refused. `err`: `crc`, `bad_ch`, `ttl`, `conflict`, `args`, `op`, `id`, `type`. |
+| `{"v":1,"t":"nack","id":13,"err":"bad_ch"}` | Command refused. `err`: `crc`, `bad_ch`, `ttl`, `conflict`, `args`, `op`, `id`, `type`, `two_meters`. |
 | `{"v":1,"t":"evt","e":"relay","ch":1,"on":0,"why":"ttl","mask":0}` | A relay changed by itself (safety timer). |
 | `{"v":1,"t":"evt","e":"failsafe","why":"hb_timeout","mask":0}` | The heartbeat was lost, all relays were switched off (sent when the ESP32 is heard again). |
 
@@ -64,9 +67,12 @@ Commands carry an `id`; the ESP32 waits 300 ms for the reply and retries up to 3
 {"v":1,"id":1,"t":"cmd","op":"hello","fw":"1.1.0","machine":"03"}*F787
 {"v":1,"id":12,"t":"cmd","op":"relay","on":[1,2],"off":[3,4],"ttl":10}*EA17
 {"v":1,"t":"hb","seq":42}*9ADA
-{"v":1,"t":"ack","id":1,"ok":1,"fw":"0.1.0","relays":8,"wash":[1,2,3,4],"dry":[5,6,7,8]}*AB6B   (documentation sample of a richer ack)
 {"v":1,"t":"nack","id":13,"err":"bad_ch"}*356C
 ```
+
+## Power meters (controller <-> PZEM)
+
+Two PZEM-014 / PZEM-016 on one RS485 line, Modbus-RTU, 9600 8N1: washer at address 1, dryer at address 2. The controller reads input registers 0-9 (function `0x04`) from one meter every 500 ms, so each is read once a second; a meter that misses three polls in a row is reported as `live:0`. `meteraddr` writes holding register 2 (function `0x06`) through the general address `0xF8`, which any connected meter answers. Code: `promini-relay/src/pzem.h`.
 
 ## Controller safety rules
 
@@ -74,12 +80,12 @@ Commands carry an `id`; the ESP32 waits 300 ms for the reply and retries up to 3
 2. No valid frame for **3 s** -> all relays off (`failsafe`).
 3. Every `on` has a mandatory time limit (`ttl`).
 4. The controller only transmits as a reply, or within 10 s after it last heard the ESP32 (so it stays quiet while the ESP32 is flashed).
-5. Reserved for later: interlocks (e.g. inlet and drain never together, heater only with fan), per-group maximum on-times, input events (door, water level, emergency stop). The relay roles and phase sequences are decided by the ESP32 and will be added later.
+5. Reserved for later: interlocks (relays that must never or always be closed together), per-group maximum on-times, input events (door, water level, emergency stop). The relay roles and phase sequences are decided by the ESP32 and will be added later.
 
 ## ESP32 behaviour
 
 - `RelayLink` (`esp32-kiosk/src/relay_link.cpp`) sends the heartbeat and the hello handshake, retries commands and tracks `up` (a valid frame within 3 s), `helloOk`, the controller firmware, the relay mask and the controller uptime.
-- Settings -> **Tes relay** switches each of the 8 channels by hand (20 s safety timer, refreshed while the page is open; everything goes off when you leave the page). The Info card shows the controller status.
+- Settings -> **Tes relay** switches each of the 4 relays by hand (20 s safety timer, refreshed while the page is open; everything goes off when you leave the page), shows both meters and sets a meter's address. The Info card shows the controller status.
 
 ## Testing
 

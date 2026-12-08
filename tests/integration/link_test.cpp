@@ -17,7 +17,26 @@ static char dbgKey = 0;
 
 static void ctrlTxFn(const char *f, size_t n) { ctrlTx.append(f, n); }
 static void relayFn(uint8_t ch, bool on) { if (on) relayState |= (uint8_t)(1u << ch); else relayState &= (uint8_t)~(1u << ch); }
-static CtrlHooks hooks = { ctrlTxFn, relayFn };
+// two fake PZEM meters on the controller's RS485 line: 0 = not connected, otherwise its Modbus address
+struct FakeMeter { uint8_t addr; uint16_t decivolts; uint16_t milliamps; };
+static FakeMeter fake[2] = { { 1, 2301, 4200 }, { 2, 2287, 9100 } };
+static std::string fromMeters;
+static void busWrite(const uint8_t *d, size_t) {
+  for (FakeMeter &m : fake) {
+    if (!m.addr) continue;
+    if (d[1] == 0x06 && d[0] == PZEM_ANY_ADDR) { m.addr = d[5]; continue; }
+    if (d[1] != 0x04 || d[0] != m.addr) continue;
+    uint8_t r[25] = { m.addr, 0x04, 20 };
+    r[3] = (uint8_t)(m.decivolts >> 8); r[4] = (uint8_t)m.decivolts;
+    r[5] = (uint8_t)(m.milliamps >> 8); r[6] = (uint8_t)m.milliamps;
+    uint16_t c = pzem::crc16(r, 23);
+    r[23] = (uint8_t)c; r[24] = (uint8_t)(c >> 8);
+    fromMeters.append((const char *)r, sizeof r);
+  }
+}
+static int busRead() { if (fromMeters.empty()) return -1; uint8_t c = (uint8_t)fromMeters[0]; fromMeters.erase(0, 1); return c; }
+static PzemBus meters(busWrite, busRead);
+static CtrlHooks hooks = { ctrlTxFn, relayFn, &meters };
 static std::unique_ptr<Controller> ctrl;
 static void newController() { ctrl.reset(new Controller(hooks, "0.1.0")); ctrl->begin(g_ms); relayState = 0; }
 
@@ -41,6 +60,7 @@ static void run(uint32_t ms) {
   for (uint32_t t = 0; t < ms; t += 10) {
     g_ms += 10;
     ctrl->tick(g_ms);
+    meters.tick(g_ms);
     rlTick(g_ms);
     deliver();
   }
@@ -131,6 +151,24 @@ int main() {
   newController();                                // power cycle of the relay controller: relays off, uptime counts from ~0
   run(4000);
   check("controller reboot: relays off and handshake repeated", relayState == 0 && rl.helloOk && rl.mask == 0);
+
+  // power meters: both answer, each with its own values
+  run(2000);
+  rlMeterAsk(1); rlMeterAsk(2); run(100);
+  check("washer meter readings reach the kiosk", rlMeters[0].live && rlMeters[0].decivolts == 2301 && rlMeters[0].milliamps == 4200);
+  check("dryer meter readings reach the kiosk", rlMeters[1].live && rlMeters[1].decivolts == 2287 && rlMeters[1].milliamps == 9100);
+  rlMeterAddr(2); run(500);
+  check("address change refused while two meters answer", !strcmp(rl.lastErr, "two_meters") && fake[0].addr == 1 && fake[1].addr == 2);
+
+  // a new meter with the factory address, connected on its own, becomes the dryer's
+  fake[0] = { 0, 0, 0 }; fake[1] = { 1, 2300, 100 };
+  run(3000);
+  rlMeterAddr(2); run(3000);
+  rlMeterAsk(1); rlMeterAsk(2); run(100);
+  check("single meter moved to the dryer address", fake[1].addr == 2 && !rl.lastErr[0] && rlMeters[1].live && !rlMeters[0].live);
+  dropStmToEsp = true; run(4000); dropStmToEsp = false;
+  check("meter values are forgotten when the link goes down", !rlMeters[0].live && !rlMeters[1].live);
+  run(3000);
 
   // too many commands in flight do not crash
   dropEspToStm = true;

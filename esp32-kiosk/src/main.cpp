@@ -421,11 +421,11 @@ static void jobsApplyRelays() { setRelays(jobs[0].st == JS_RUN, jobs[1].st == JS
 
 // ---- relay phases (placeholder until the wash/dry phase tables are agreed) -------------------------------------------
 // A cycle drives the relay controller: for each service a list of {from % of the cycle, channels on} (bit0 = CH1).
-// The last entry whose `fromPct` has been reached applies. CH1-4 are the wash machine (inlet, motor, drain, soap),
-// CH5-8 the dryer (heater, motor, fan, spare). Default = only the main motor (CH2 / CH6) for the whole cycle.
+// The last entry whose `fromPct` has been reached applies. Relays 1+2 are the wash machine, 3+4 the dryer;
+// both of a machine stay closed for the whole cycle.
 struct Phase { uint8_t fromPct, mask; };
-static const Phase WASH_PHASES[] = { { 0, 0x02 } };
-static const Phase DRY_PHASES[]  = { { 0, 0x20 } };
+static const Phase WASH_PHASES[] = { { 0, 0x03 } };
+static const Phase DRY_PHASES[]  = { { 0, 0x0C } };
 #define RELAY_KEEPALIVE_MS  5000UL     // re-assert the wanted relays this often (the controller's ttl is 20 s, its heartbeat failsafe 3 s)
 #define RELAY_RETRY_MS      1000UL     // ... and this often while the controller reports something else
 #define RELAY_TTL_S         20
@@ -2848,8 +2848,8 @@ static void infoRefresh() {
   snprintf(t, sizeof t, "%lu ok / %lu rusak", (unsigned long)rl.rxOk, (unsigned long)rl.rxBad); infoSet(IR_RLFR, t);
   snprintf(t, sizeof t, "%lu", (unsigned long)rl.cmdFail); infoSet(IR_RLCMD, t);
   snprintf(t, sizeof t, "%lu dtk", (unsigned long)rl.upSec); infoSet(IR_RLUP, t);
-  for (int i = 0; i < 8; i++) t[i] = (rl.mask >> (7 - i)) & 1 ? '1' : '0';
-  snprintf(t + 8, sizeof t - 8, "  (CH8..CH1)"); infoSet(IR_RLMASK, t);
+  for (int i = 0; i < 4; i++) t[i] = (rl.mask >> (3 - i)) & 1 ? '1' : '0';
+  snprintf(t + 4, sizeof t - 4, "  (CH4..CH1)"); infoSet(IR_RLMASK, t);
   for (int k = 0; k < 2; k++) {
     if (jobs[k].st == JS_RUN) { int r = jobRemainSec(k, now); snprintf(t, sizeof t, "%s · sisa %02d:%02d", tr(jobs[k].name), r / 60, r % 60); }
     else if (jobs[k].st == JS_DONE) snprintf(t, sizeof t, "selesai, belum diambil");
@@ -3142,24 +3142,46 @@ static void startOtaFlow() {
 }
 
 // ============================== SCREEN: RELAY TEST (installer) ==============================
-// Switches the 8 relays of the relay controller one by one (20 s safety timer, refreshed while this page is open).
-static lv_obj_t *rtBtn[8], *rtName[8], *rtState[8], *rtStatus;
+// Switches the 4 relays one by one (20 s safety timer, refreshed while this page is open) and shows the two power meters.
+static lv_obj_t *rtBtn[4], *rtName[4], *rtState[4], *rtStatus, *rtMeter[2];
 static uint8_t rtWant = 0;
+static uint8_t rtAddr = 0;                 // meter address just sent (0 = none), for the message on the status line
+static uint32_t rtAddrAt = 0;
+
+static void rtMeterText(int k) {
+  const RlMeter &m = rlMeters[k];
+  char t[64];
+  if (m.live)
+    snprintf(t, sizeof t, "%u V · %lu.%02lu A · %lu W · %lu.%lu kWh", (unsigned)((m.decivolts + 5) / 10),
+             (unsigned long)(m.milliamps / 1000), (unsigned long)(m.milliamps % 1000 / 10), (unsigned long)((m.deciwatts + 5) / 10),
+             (unsigned long)(m.wattHours / 1000), (unsigned long)(m.wattHours % 1000 / 100));
+  else snprintf(t, sizeof t, "%s", tr("tidak menjawab"));
+  lv_label_set_text(rtMeter[k], t);
+  lv_obj_set_style_text_color(rtMeter[k], m.live ? C_TXT : C_MUTED, 0);
+}
 
 static void rtUpdate() {
   char t[96];
-  if (rl.helloOk) snprintf(t, sizeof t, "Kontroler terhubung  ·  fw %s", rl.fw);
+  bool bad = !rl.helloOk;
+  if (rl.helloOk && rtAddr && millis() - rtAddrAt < 5000) {
+    bad = rl.lastErr[0] != 0;
+    if (!strcmp(rl.lastErr, "two_meters")) snprintf(t, sizeof t, "%s", tr("Gagal: lepas satu meter dulu"));
+    else if (bad) snprintf(t, sizeof t, "Gagal: %s", rl.lastErr);
+    else snprintf(t, sizeof t, "%s", tr(rtAddr == 1 ? "Dikirim: meter ini jadi meter cuci" : "Dikirim: meter ini jadi meter kering"));
+  }
+  else if (rl.helloOk) snprintf(t, sizeof t, "Kontroler terhubung  ·  fw %s", rl.fw);
   else if (rl.up) snprintf(t, sizeof t, "Kontroler menjawab, menyambung...");
   else snprintf(t, sizeof t, "Kontroler tidak terhubung");
   lv_label_set_text(rtStatus, t);
-  lv_obj_set_style_text_color(rtStatus, rl.helloOk ? C_MINT : lv_color_hex(0xFF6B6B), 0);
-  for (int i = 0; i < 8; i++) {
+  lv_obj_set_style_text_color(rtStatus, bad ? lv_color_hex(0xFF6B6B) : C_MINT, 0);
+  for (int i = 0; i < 4; i++) {
     bool on = rl.mask & (1u << i), want = rtWant & (1u << i);
-    lv_obj_set_style_bg_color(rtBtn[i], on ? (i < 4 ? C_BLUE : C_ORANGE) : C_NAVY2, 0);
-    lv_obj_set_style_text_color(rtName[i], on ? C_NAVY : C_WHITE, 0);
+    lv_obj_set_style_bg_color(rtBtn[i], on ? (i < 2 ? C_BLUE : C_ORANGE) : C_NAVY2, 0);
+    lv_obj_set_style_text_color(rtName[i], on ? C_NAVY : C_TXT, 0);
     lv_obj_set_style_text_color(rtState[i], on ? C_NAVY : C_MUTED, 0);
     lv_label_set_text(rtState[i], on ? "HIDUP" : (want ? "menunggu..." : "MATI"));
   }
+  for (int k = 0; k < 2; k++) rtMeterText(k);
 }
 static void evtRt(lv_event_t *e) {
   uint8_t bit = (uint8_t)(1u << (int)(intptr_t)lv_event_get_user_data(e));
@@ -3168,6 +3190,12 @@ static void evtRt(lv_event_t *e) {
   rtUpdate();
 }
 static void evtRtOff(lv_event_t *) { rtWant = 0; rlAllOff(); rtUpdate(); }
+static void evtRtAddr(lv_event_t *e) {
+  rtAddr = (uint8_t)(intptr_t)lv_event_get_user_data(e);
+  rtAddrAt = millis();
+  rlMeterAddr(rtAddr);
+  rtUpdate();
+}
 
 static lv_obj_t *buildRelayTest() {
   lv_obj_t *s = mkScreen(C_NAVY);
@@ -3178,12 +3206,12 @@ static lv_obj_t *buildRelayTest() {
   lv_label_set_long_mode(rtStatus, LV_LABEL_LONG_DOT);
   lv_obj_set_size(rtStatus, 290, 20);
   lv_obj_set_pos(rtStatus, 16, 96);
-  lv_obj_t *g1 = mkLbl(s, "CUCI  ·  kanal 1-4", &f_nunito_14, C_BLUE);                // 120..140
+  lv_obj_t *g1 = mkLbl(s, "CUCI  ·  relay 1-2", &f_nunito_14, C_BLUE);                // 120..140
   lv_obj_set_pos(g1, 16, 120);
-  lv_obj_t *g2 = mkLbl(s, "KERING  ·  kanal 5-8", &f_nunito_14, C_ORANGE);
+  lv_obj_t *g2 = mkLbl(s, "KERING  ·  relay 3-4", &f_nunito_14, C_ORANGE);
   lv_obj_set_pos(g2, 166, 120);
-  for (int i = 0; i < 8; i++) {                                                       // rows 142..422
-    int col = i / 4, row = i % 4;
+  for (int i = 0; i < 4; i++) {                                                       // rows 142..278
+    int col = i / 2, row = i % 2;
     rtBtn[i] = mkClickBox(s, 15 + col * 150, 142 + row * 72, 140, 64, C_NAVY2, 16, evtRt, (void *)(intptr_t)i);
     char n[12];
     snprintf(n, sizeof n, "Relay %d", i + 1);
@@ -3192,7 +3220,19 @@ static lv_obj_t *buildRelayTest() {
     rtState[i] = mkLbl(rtBtn[i], "MATI", &f_nunito_14, C_MUTED);
     lv_obj_set_pos(rtState[i], 14, 36);
   }
+  for (int k = 0; k < 2; k++) {                                                       // meters: 284..372
+    lv_obj_t *box = mkBox(s, 15, 284 + k * 46, 290, 42, C_NAVY2, 12);
+    lv_obj_t *h = mkLbl(box, k ? "Meter kering" : "Meter cuci", &f_nunito_14, k ? C_ORANGE : C_BLUE);
+    lv_obj_set_pos(h, 10, 2);
+    rtMeter[k] = mkLbl(box, "", &f_nunito_14, C_MUTED);
+    lv_obj_set_pos(rtMeter[k], 10, 21);
+  }
+  lv_obj_t *hint = mkLbl(s, "Atur alamat: sambungkan 1 meter saja", &f_nunito_14, C_MUTED);   // 376..396
+  lv_obj_set_pos(hint, 16, 376);
+  mkPill(s, "Jadikan cuci", 15, 398, 140, 30, C_NAVY2, C_WHITE, &f_nunito_14, evtRtAddr, (void *)(intptr_t)1);   // 398..428
+  mkPill(s, "Jadikan kering", 165, 398, 140, 30, C_NAVY2, C_WHITE, &f_nunito_14, evtRtAddr, (void *)(intptr_t)2);
   mkPill(s, "Semua mati", 15, 432, 290, 40, lv_color_hex(0xFF6B6B), C_WHITE, &f_fredoka_20, evtRtOff, NULL);   // 432..472
+  rtAddr = 0;
   rtWant = 0;
   rtUpdate();
   return s;
@@ -3368,7 +3408,9 @@ static void appTick(lv_timer_t *) {
       if (now - lastActMs > ADMIN_TIMEOUT_MS) showScreen(SC_IDLE);
       break;
     case SC_RTEST: {
-      static uint32_t lu = 0, lk = 0;
+      static uint32_t lu = 0, lk = 0, lm = 0;
+      static uint8_t mn = 0;
+      if (now - lm > 600) { lm = now; mn ^= 1; if (rl.helloOk) rlMeterAsk(mn + 1); }   // one meter at a time
       if (now - lu > 300) { lu = now; rtUpdate(); }
       if (now - lk > 8000) { lk = now; if (rtWant) rlRelay(rtWant, 0, 20); }     // keep the safety timer alive while the page is open
       if (now - lastActMs > ADMIN_TIMEOUT_MS) showScreen(SC_IDLE);

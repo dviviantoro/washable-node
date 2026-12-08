@@ -217,8 +217,8 @@ export function PreviewPanel({ token, onUnauthorized, onStudioChanged }: { token
                 <button className="btn small" onClick={() => setReload((n) => n + 1)}>Restart kiosk</button>
               </div>
               <p className="muted small">
-                Firmware v{fw || "?"} · relays: {[1, 2, 3, 4, 5, 6, 7, 8].map((c) => <span key={c} className={`relay ${relays & (1 << (c - 1)) ? "on" : ""}`}>{c}</span>)}
-                <br />Relays 1–4 wash, 5–8 dry.
+                Firmware v{fw || "?"} · relays: {[1, 2, 3, 4].map((c) => <span key={c} className={`relay ${relays & (1 << (c - 1)) ? "on" : ""}`}>{c}</span>)}
+                <br />Relays 1–2 wash, 3–4 dry.
               </p>
             </div>
           </div>

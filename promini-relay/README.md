@@ -1,7 +1,7 @@
 # washable - relay controller (Arduino Pro Mini)
 
-Firmware for an **Arduino Pro Mini 3.3 V / 8 MHz** (ATmega328P, 32 KB flash, 2 KB RAM) that switches 8 relays for the washable kiosk:
-channels 1-4 wash machine, 5-8 dryer. It talks JSON lines to the kiosk ESP32 over the hardware UART and enforces the safety rules itself.
+Firmware for an **Arduino Pro Mini 3.3 V / 8 MHz** (ATmega328P, 32 KB flash, 2 KB RAM) that switches 4 relays for the washable kiosk
+(1-2 wash machine, 3-4 dryer) and reads two power meters over RS485. It talks JSON lines to the kiosk ESP32 over the hardware UART and enforces the safety rules itself.
 Part of the [washable monorepo](../README.md); protocol: [../docs/relay-protocol.md](../docs/relay-protocol.md).
 
 ## The board
@@ -16,28 +16,39 @@ The 3.3 V board normally ships with the old Arduino bootloader (ATmegaBOOT, 5760
 
 | Function | Pin | Connected to |
 |---|---|---|
-| Relay channel 1 (wash) | D2 | relay board IN1 |
-| Relay channel 2 (wash) | D3 | IN2 |
-| Relay channel 3 (wash) | D4 | IN3 |
-| Relay channel 4 (wash) | D5 | IN4 |
-| Relay channel 5 (dry) | D6 | IN5 |
-| Relay channel 6 (dry) | D7 | IN6 |
-| Relay channel 7 (dry) | D8 | IN7 |
-| Relay channel 8 (dry) | D9 | IN8 |
+| Relay 1 (wash) | A0 | relay board IN1 |
+| Relay 2 (wash) | A1 | IN2 |
+| Relay 3 (dry) | D7 | IN3 |
+| Relay 4 (dry) | D6 | IN4 |
+| RS485 receive | D8 | RS485 module, data out (to the Pro Mini) |
+| RS485 send | D9 | RS485 module, data in (from the Pro Mini) |
 | UART RX (RXI) | D0 | ESP32 GPIO1 (TX0) |
 | UART TX (TXO) | D1 | ESP32 GPIO3 (RX0) |
 | Power | RAW (5 V in) or VCC (3.3 V), GND | shared 5 V supply and common ground |
 | Programming | FTDI header (DTR, RXI, TXO, VCC, GND) | 3.3 V USB-serial adapter |
 
-D13 (on-board LED) and A0-A3, D10-D12 are left free. The mapping is one array, `RELAY_PIN`, in `src/main.cpp`.
+D2-D5, D10-D13 and A2-A3 are left free (D10 has no PWM: the RS485 port uses Timer1). The relay mapping is one array, `RELAY_PIN`, in `src/main.cpp`.
 **Serial link: 57600 8N1, 3.3 V logic** (`RELAY_LINK_BAUD` in `shared/relay_proto/relay_proto.h`, used by both boards). 115200 would be 3.5 % off on an 8 MHz AVR, 57600 only 2.1 %.
 The ESP32 console shares these wires, so its serial monitor runs at 57600 as well.
 **Check the pins against your board's silkscreen before connecting loads.**
 
-- Relay boards differ. The default build is **active-high**; for an **active-low** board (most 8-channel opto modules) build `promini_3v3_8mhz_active_low`, or choose it on the flasher page. If all 8 relays click on at power-up, you flashed the other one.
-- For about a second after power-up (while the bootloader waits) the pins float as inputs. Relay boards with an optocoupler input normally ignore that; if yours clicks, add a 10 k resistor from each input to its idle level.
-- Use an opto-isolated relay board, fuses, and a hardware emergency stop that does not depend on software.
+- A relay closes when its pin is **HIGH** and is open otherwise. Check this on your relay board with the loads disconnected: all four must be open after power-up.
+- For about a second after power-up (while the bootloader waits) the pins float as inputs. If your relay board clicks then, add a 10 k resistor from each input to GND.
+- Use fuses and a hardware emergency stop that does not depend on software.
 - D0/D1 are shared between the ESP32 link and the FTDI header: **unplug the ESP32 TX wire while uploading** to the Pro Mini, and unplug the Pro Mini TX wire (D1) while flashing the ESP32 over USB.
+
+## Power meters
+
+Two **PZEM-014** (10 A, direct) or **PZEM-016** (100 A, clamp coil) AC meters share one RS485 line: the washer's at Modbus address **1**, the dryer's at **2**, 9600 8N1. The controller reads one every 500 ms and passes the readings to the kiosk when asked.
+
+- **RS485 module:** one that switches direction by itself (no DE/RE pins). Power it from the Pro Mini's **VCC (3.3 V)**, because D8 must never see more than 3.3 V. A module that only works at 5 V needs a voltage divider before D8.
+- Module names for the data pins differ (TXD may mean "to your TXD" or "my output"). D8 receives and D9 sends; if no meter answers, try swapping the two wires.
+- **Meter side:** A to A, B to B (and GND). Each meter powers its own RS485 side from the mains and puts 5 V on that connector: leave the 5 V pin open.
+- Wire a meter's L/N **before** the relay. A meter powered through the relay only answers while the relay is closed.
+- Mains wiring is work for a qualified person.
+
+**Addresses.** Every new meter has address 1, so set the dryer's once. Connect **only the dryer meter** to the RS485 line, open Settings -> *Tes relay* on the kiosk and press **Jadikan kering** (use for dryer). Then connect the washer meter as well. Both should show readings on that page.
+If a meter ends up with the wrong address, connect it alone and press the button for the one you want.
 
 Complete system wiring (ESP32, Pro Mini, relay board, power):
 
@@ -49,7 +60,7 @@ What the controller does from power-up (all of it is in `src/ctrl_core.h`, host-
 
 ```mermaid
 flowchart TD
-  B([Power on / reset]) --> O[All 8 relays OFF<br/>watchdog started 2 s]
+  B([Power on / reset]) --> O[All 4 relays OFF<br/>watchdog started 2 s]
   O --> Q{Valid frame<br/>from the ESP32?}
   Q -- not yet --> Q
   Q -- yes --> L[Link up]
@@ -98,7 +109,7 @@ sequenceDiagram
   participant S as Pro Mini (this firmware)
   Note over S: boot: relays OFF, silent
   K->>S: cmd hello (fw, machine id)
-  S-->>K: ack (fw, relays=8)
+  S-->>K: ack (fw, relays=4)
   loop every 1 s
     K->>S: hb (seq)
     S-->>K: hb (seq, mask, up)
@@ -120,39 +131,39 @@ Example frames (`{json}*CRC16`):
 ```
 
 The full command and reply list, error codes and the CRC definition are in [../docs/relay-protocol.md](../docs/relay-protocol.md).
-The kiosk side is `esp32-kiosk/src/relay_link.cpp`; the **Tes relay** page in the kiosk settings switches the 8 channels one by one for installation.
+The kiosk side is `esp32-kiosk/src/relay_link.cpp`; the **Tes relay** page in the kiosk settings switches the 4 relays one by one and shows the two meters.
 
 ## Build and flash
 
 Connect the adapter (**3.3 V!**) to the FTDI header: GND to GND, 3V3 to VCC, its RX to TXO, its TX to RXI, DTR to DTR. DTR resets the board into the bootloader; without that wire, press the reset button as the upload starts.
 Switch the 5 V supply off and unplug the ESP32 TX wire from RXI first.
 
-**From the browser:** open the [firmware flasher](https://dviviantoro.github.io/washable-node/), choose your relay board type and press *Flash relay driver*. It writes the firmware, reads it back and asks the controller for its version.
+**From the browser:** open the [firmware flasher](https://dviviantoro.github.io/washable-node/), and press *Flash relay driver*. It writes the firmware, reads it back and asks the controller for its version.
 
 **With PlatformIO:**
 
 ```bash
-pio run                                            # build (about 9 KB flash, 1.5 KB RAM)
-pio run -t upload                                  # active-high relay board (set upload_port if there is more than one serial port)
-pio run -e promini_3v3_8mhz_active_low -t upload   # active-low relay board
+pio run                # build (about 12 KB flash, 1.2 KB RAM)
+pio run -t upload      # set upload_port if there is more than one serial port
 ```
 
-`pio run` also writes `.pio/build/promini_3v3_8mhz/firmware.hex`, which is the file the release workflow attaches.
+`pio run` also writes `.pio/build/promini_3v3_8mhz/firmware.hex`, which is the file the release workflow attaches. The build downloads one library, [AltSoftSerial](https://github.com/PaulStoffregen/AltSoftSerial), for the RS485 port.
 
-RAM is the tight resource (2 KB): every message is built in one shared 176-byte buffer, and the receive line buffer is 160 bytes. Static usage is about 1.5 KB; the deepest call chain adds roughly 250 bytes of stack. Re-check with `pio run` after any change to `ctrl_core.h` (a build alone does not show stack use).
+RAM is the tight resource (2 KB): every message is built in one shared 176-byte buffer, the receive line buffer is 160 bytes, and the message texts stay in flash (`CTRL_PRINTF` in `ctrl_core.h`). Use that macro for new messages: a plain string literal costs RAM. Static usage is about 1.2 KB, and the stack peaked at 164 bytes in a simulator run.
 
 ## Tests
 
-`python3 test/test_controller.py` (from this folder, or `./tests/run_host_tests.sh` from the repo root) compiles `src/ctrl_core.h` for the host and checks the handshake, safety timer, heartbeat loss, error replies and the silence rules.
+`python3 test/test_controller.py` (from this folder, or `./tests/run_host_tests.sh` from the repo root) compiles `src/ctrl_core.h` and `src/pzem.h` for the host and checks the handshake, safety timer, heartbeat loss, error replies, the silence rules and the meter protocol against a fake meter.
 `../tools/relay_sim.py` does the opposite job: it pretends to be this controller so the ESP32 can be tested without the board.
-The host tests run the protocol core only; the AVR-specific parts (`main.cpp`: pins, watchdog, reset cause) are checked by building, not on a board.
+The AVR-specific parts (`main.cpp`: pins, RS485 port, watchdog, reset cause) have no automated test, and nothing here has run against a real meter yet.
 
 ## Layout
 
 ```
-platformio.ini      builds for the Pro Mini 3.3 V / 8 MHz: promini_3v3_8mhz (default) and ..._active_low
+platformio.ini      build for the Pro Mini 3.3 V / 8 MHz
 src/ctrl_core.h     protocol + safety logic (hardware independent, host-tested)
-src/main.cpp        UART, relay pins, watchdog, reset cause, main loop
+src/pzem.h          the two power meters, Modbus-RTU (hardware independent, host-tested)
+src/main.cpp        UART, RS485 port, relay pins, watchdog, reset cause, main loop
 test/               host test driver + test script
 ../shared/relay_proto/relay_proto.h   framing / CRC / parsing / link speed shared with the ESP32 firmware
 ```

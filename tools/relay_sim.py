@@ -8,6 +8,7 @@ The ESP32's UART0 (GPIO1/3) is also the USB console, so the simulator can use th
   --silent-after S   stop answering after S seconds (the ESP32 should report "link down")
   --corrupt N        damage every Nth reply (the ESP32 must ignore it and carry on)
   --logs             also print the ESP32's normal log lines
+It reports both power meters as answering, with made-up readings.
 Protocol: docs/relay-protocol.md
 """
 import argparse, json, re, sys, time
@@ -40,7 +41,7 @@ def send(obj):
     ser.write(("%s*%04X\n" % (body, crc)).encode())
 st = {"on": False, "n": 0, "sent": 0, "ok": 0, "next": 0.0, "last": 0.0, "at": [], "rtt": []}   # controller -> ESP32 self-test state
 rx_ok = 0; tx_n = 0
-def fmt_mask(m): return "".join("1" if m & (1 << i) else "0" for i in range(8))[::-1]
+def fmt_mask(m): return "".join("1" if m & (1 << i) else "0" for i in range(4))[::-1]
 
 print("simulating the relay controller on %s - Ctrl-C to stop" % a.port)
 key_sent = not a.key
@@ -73,11 +74,15 @@ while True:
                     st["ok"] += 1; st["rtt"].append((now() - st["at"][n - 1]) * 1000); st["at"][n - 1] = None
             elif msg.get("t") == "hb":
                 send({"v": 1, "t": "hb", "seq": msg.get("seq", 0), "mask": mask, "up": up})
+            elif msg.get("t") == "meter":                                    # made-up readings of the two power meters
+                n = msg.get("n", 0)
+                if n in (1, 2): send({"v": 1, "t": "meter", "n": n, "live": 1, "dv": 2300, "ma": 1200 * n, "dw": 2700 * n, "wh": 15000 * n, "dhz": 500, "pf": 98})
             elif msg.get("t") == "cmd":
                 i, op = msg.get("id", 0), msg.get("op")
                 if op == "hello":
-                    print("hello from ESP32:", msg); send({"v": 1, "t": "ack", "id": i, "ok": 1, "mask": mask, "up": up, "fw": "sim-0.1", "relays": 8})
-                elif op == "health": send({"v": 1, "t": "ack", "id": i, "ok": 1, "mask": mask, "up": up, "fw": "sim-0.1", "rst": "power", "rx": rx_ok, "tx": sent, "bad": 0, "vdd": 3300, "temp": 31})
+                    print("hello from ESP32:", msg); send({"v": 1, "t": "ack", "id": i, "ok": 1, "mask": mask, "up": up, "fw": "sim-0.3", "relays": 4})
+                elif op == "health": send({"v": 1, "t": "ack", "id": i, "ok": 1, "mask": mask, "up": up, "fw": "sim-0.3", "rst": "power", "rx": rx_ok, "tx": sent, "bad": 0, "vdd": 3300, "temp": 31})
+                elif op == "meteraddr": send({"v": 1, "t": "nack", "id": i, "err": "two_meters"})   # both "answer" here
                 elif op == "selftest":
                     n = msg.get("n", 10)
                     if not 1 <= n <= 20: send({"v": 1, "t": "nack", "id": i, "err": "args"})
@@ -88,12 +93,12 @@ while True:
                 elif op == "alloff": mask = 0; print("relays:", fmt_mask(mask)); send({"v": 1, "t": "ack", "id": i, "ok": 1, "mask": mask, "up": up})
                 elif op == "relay":
                     on, offl, ttl = msg.get("on", []), msg.get("off", []), msg.get("ttl", 0)
-                    if any(not 1 <= c <= 8 for c in on + offl): send({"v": 1, "t": "nack", "id": i, "err": "bad_ch"})
+                    if any(not 1 <= c <= 4 for c in on + offl): send({"v": 1, "t": "nack", "id": i, "err": "bad_ch"})
                     elif on and not 1 <= ttl <= 7200: send({"v": 1, "t": "nack", "id": i, "err": "ttl"})
                     else:
                         for c in offl: mask &= ~(1 << (c - 1)); off_at.pop(c, None)
                         for c in on: mask |= 1 << (c - 1); off_at[c] = now() + ttl
-                        print("relays:", fmt_mask(mask), "(ch8..ch1)"); send({"v": 1, "t": "ack", "id": i, "ok": 1, "mask": mask, "up": up})
+                        print("relays:", fmt_mask(mask), "(ch4..ch1)"); send({"v": 1, "t": "ack", "id": i, "ok": 1, "mask": mask, "up": up})
                 else: send({"v": 1, "t": "nack", "id": i, "err": "op"})
         if st["on"]:                                           # self-test: ping the ESP32 n times, then report
             if st["sent"] < st["n"] and now() >= st["next"]:

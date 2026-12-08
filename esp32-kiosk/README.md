@@ -53,7 +53,7 @@ The same pages in English (the **EN** button on the first page):
 - **PC web form** (`http://nirmala-<id>.local`) for owner, owner ID, machine ID, API URL, API key and OTA URL.
 - **Automatic OTA updates** from GitHub Releases, with SHA-256 check and rollback.
 - **RGB status LED** (see colour code).
-- **Relay controller link** to an Arduino Pro Mini over serial JSON (8 relays: 4 wash, 4 dry), with an installer **Tes relay** page. See [Relay controller](#relay-controller-arduino-pro-mini).
+- **Relay controller link** to an Arduino Pro Mini over serial JSON (4 relays: 2 wash, 2 dry, and two power meters), with an installer **Tes relay** page. See [Relay controller](#relay-controller-arduino-pro-mini).
 - **Settings survive updates**: stored in NVS plus a checksummed mirror in flash.
 
 ## Process flow
@@ -200,8 +200,8 @@ pio device monitor             # serial log, 57600 baud
 
 ## Relay controller (Arduino Pro Mini)
 
-The ESP32 sends JSON lines (`{...}*CRC16`) over UART0 (GPIO1/GPIO3) to an **Arduino Pro Mini 3.3 V / 8 MHz** ([ATmega328P](../promini-relay/README.md), hardware UART on D0/D1) that switches 8 relays:
-channels 1-4 for the wash machine, 5-8 for the dryer. The ESP32 decides what to switch and when; the controller enforces safety (all off at boot, every `on` has a time limit,
+The ESP32 sends JSON lines (`{...}*CRC16`) over UART0 (GPIO1/GPIO3) to an **Arduino Pro Mini 3.3 V / 8 MHz** ([ATmega328P](../promini-relay/README.md), hardware UART on D0/D1) that switches 4 relays
+(1-2 wash machine, 3-4 dryer) and reads two PZEM power meters over RS485. The ESP32 decides what to switch and when; the controller enforces safety (all off at boot, every `on` has a time limit,
 all off if the heartbeat stops for 3 s). Full protocol: [docs/relay-protocol.md](../docs/relay-protocol.md).
 
 ### Wiring to the relay controller
@@ -226,7 +226,7 @@ sequenceDiagram
   participant S as Pro Mini controller
   Note over S: boot: all relays OFF, silent until it hears a frame
   K->>S: cmd hello (fw, machine id)
-  S-->>K: ack (fw, relays=8)
+  S-->>K: ack (fw, relays=4)
   loop every 1 s
     K->>S: hb (seq)
     S-->>K: hb (seq, relay mask, uptime)
@@ -241,9 +241,9 @@ sequenceDiagram
 Frame format: `{json}*CRC16\n` (CRC-16/CCITT-FALSE), for example `{"v":1,"t":"hb","seq":42}*9ADA`. Details and error codes: [docs/relay-protocol.md](../docs/relay-protocol.md).
 
 - **Health check**: Settings -> *Kesehatan relay* runs a check in both directions (10 pings ESP32 -> controller with round-trip time, then the controller pings the ESP32 10 times, then the controller reports its counters and last restart reason) and shows one verdict (SEHAT / PERHATIAN / GANGGUAN) plus a checklist. Protocol: [docs/relay-protocol.md](../docs/relay-protocol.md#health-check-both-directions). `tools/relay_sim.py` answers it too.
-- **Status**: Settings -> *Tes relay* (6th row) shows the link state and lets the installer switch each of the 8 channels (20 s safety timer; everything off when you leave the page). The Info card shows "Kontroler relay: terhubung (fw ...)".
-- **Cycles drive the relays**: each cycle keeps its channels on through the controller (re-asserted every 5 s with a 20 s safety `ttl`), the cycle clock pauses while the controller does not confirm them, a running cycle survives a restart, and the program list is dimmed ("Mesin belum siap") while the controller is offline (not in demo mode). The per-phase table (`WASH_PHASES` / `DRY_PHASES` in `main.cpp`) is still a placeholder (main motor only); see [docs/production-readiness.md](../docs/production-readiness.md).
-- **Controller firmware**: [`promini-relay/`](../promini-relay/) (PlatformIO, atmelavr, Arduino Pro Mini 3.3 V / 8 MHz). Relay outputs `D2` to `D9` = channels 1-8 (check against your board before connecting loads), active-high by default (`RELAY_ACTIVE_HIGH`). Build `cd promini-relay && pio run`, upload through a 3.3 V FTDI adapter with `pio run -t upload`.
+- **Status**: Settings -> *Tes relay* (6th row) shows the link state and lets the installer switch each of the 4 relays (20 s safety timer; everything off when you leave the page). It also shows voltage, current, power and energy of the washer and dryer [meters](../promini-relay/README.md#power-meters), and sets a meter's address. The Info card shows "Kontroler relay: terhubung (fw ...)".
+- **Cycles drive the relays**: each cycle keeps its channels on through the controller (re-asserted every 5 s with a 20 s safety `ttl`), the cycle clock pauses while the controller does not confirm them, a running cycle survives a restart, and the program list is dimmed ("Mesin belum siap") while the controller is offline (not in demo mode). A wash closes relays 1 and 2 and a dry closes relays 3 and 4 for the whole cycle (`WASH_PHASES` / `DRY_PHASES` in `main.cpp`); see [docs/production-readiness.md](../docs/production-readiness.md).
+- **Controller firmware**: [`promini-relay/`](../promini-relay/) (PlatformIO, atmelavr, Arduino Pro Mini 3.3 V / 8 MHz). Relay 1-4 = `A0`, `A1`, `D7`, `D6`, closed when HIGH; RS485 on `D8`/`D9`. Build `cd promini-relay && pio run`, upload through a 3.3 V FTDI adapter with `pio run -t upload`. Kiosk 1.2.0 needs controller 0.3.0 or newer: flash both.
 - **Tests without hardware**: `tests/run_host_tests.sh` from the repo root (controller logic, and this firmware's link code against the controller core), and `tools/relay_sim.py` (pretends to be the controller over the ESP32 USB cable).
 
 ## Serial debug keys (57600 baud)

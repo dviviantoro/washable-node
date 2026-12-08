@@ -1,29 +1,36 @@
 /*
  * washable relay controller - Arduino Pro Mini (ATmega328P, 3.3 V / 8 MHz)
  *
- * Talks JSON lines to the kiosk (ESP32) on the hardware UART (D0 RX, D1 TX, RELAY_LINK_BAUD 8N1) and drives 8 relays:
- *   channels 1-4 = wash machine, channels 5-8 = dryer (the roles of each channel are decided by the ESP32).
- * Protocol: docs/relay-protocol.md. Protocol logic: src/ctrl_core.h (host-tested).
+ * Talks JSON lines to the kiosk (ESP32) on the hardware UART (D0 RX, D1 TX, RELAY_LINK_BAUD 8N1), drives 4 relays
+ * (1+2 = washer, 3+4 = dryer; the roles are decided by the ESP32) and reads two PZEM-014/016 power meters over RS485.
+ * Protocol: docs/relay-protocol.md. Logic: src/ctrl_core.h and src/pzem.h (both host-tested).
  *
  * Wiring: ESP32 GPIO1 (TX0) -> D0 (RXI), ESP32 GPIO3 (RX0) <- D1 (TXO), common GND, both 3.3 V.
+ *         relay 1 = A0, relay 2 = A1, relay 3 = D7, relay 4 = D6 (HIGH closes the relay)
+ *         RS485 module: D8 receives, D9 sends; the module switches direction by itself.
  *
  * Watchdog: if loop() stops for 2 s, the watchdog interrupt switches the relays off and restarts the firmware by jumping to
  * its start. It does not reset the chip on purpose: after a watchdog reset the stock Pro Mini bootloader (ATmegaBOOT) keeps
  * being reset until the power is removed. Only if the interrupt cannot run does the watchdog reset the chip, 2 s later.
  */
 #include <Arduino.h>
+#include <AltSoftSerial.h>
 #include <avr/interrupt.h>
 #include <avr/io.h>
 #include <avr/wdt.h>
 #include "ctrl_core.h"
 
-#define FW_VERSION          "0.2.1"
-#ifndef RELAY_ACTIVE_HIGH                          // set to 0 by the _active_low environment in platformio.ini
-#define RELAY_ACTIVE_HIGH   1                      // 0 for relay boards that switch on with a LOW input
-#endif
+#define FW_VERSION          "0.3.0"
 
-// Relay outputs, channel 1..8 = D2..D9 (D0/D1 are the serial link, D13 is the on-board LED).
-static const uint8_t RELAY_PIN[CTRL_RELAYS] = { 2, 3, 4, 5, 6, 7, 8, 9 };
+// Relay outputs, relay 1..4. A HIGH pin closes the relay.
+static const uint8_t RELAY_PIN[CTRL_RELAYS] = { A0, A1, 7, 6 };
+
+// RS485 to the meters on D8 (RX) / D9 (TX), the two pins AltSoftSerial works on (it uses Timer1). Unlike SoftwareSerial it
+// does not keep interrupts off for a whole byte, so nothing is lost on the 57600 baud link to the kiosk meanwhile.
+static AltSoftSerial rs485;
+static void busWrite(const uint8_t *d, size_t n) { rs485.write(d, n); }
+static int busRead() { return rs485.read(); }
+static PzemBus meters(busWrite, busRead);
 
 // Reset flags, saved before the watchdog can bite again. Newer Optiboot builds clear MCUSR but leave the flags in r2, so look at both.
 // After the watchdog interrupt's restart neither means anything (there was no reset); softRestart says what happened.
@@ -42,9 +49,7 @@ void saveResetFlags() {
 }
 
 static void txFrame(const char *f, size_t n) { Serial.write((const uint8_t *)f, n); }
-static void relayWrite(uint8_t ch, bool on) {
-  digitalWrite(RELAY_PIN[ch], (on == (RELAY_ACTIVE_HIGH != 0)) ? HIGH : LOW);
-}
+static void relayWrite(uint8_t ch, bool on) { digitalWrite(RELAY_PIN[ch], on ? HIGH : LOW); }
 static void relaysOff() {
   for (uint8_t i = 0; i < CTRL_RELAYS; i++) relayWrite(i, false);
 }
@@ -55,6 +60,7 @@ ISR(WDT_vect) {
   relaysOff();
   softRestart = SOFT_RESTART_MARK;
   UCSR0B = 0;                                      // a jump resets no hardware: stop the UART and its interrupts
+  TIMSK1 = 0;                                      // and the timer interrupts of the RS485 port
   asm volatile("jmp 0");
 }
 
@@ -67,7 +73,7 @@ static const char *resetCause() {
   return "other";
 }
 
-static CtrlHooks hooks = { txFrame, relayWrite };
+static CtrlHooks hooks = { txFrame, relayWrite, &meters };
 static Controller ctrl(hooks, FW_VERSION);
 
 static char line[160];                             // the longest command the kiosk sends is about 100 bytes; RAM is only 2 KB
@@ -79,6 +85,7 @@ void setup() {
   relaysOff();                                     // sets the level while the pins are still inputs
   for (uint8_t i = 0; i < CTRL_RELAYS; i++) pinMode(RELAY_PIN[i], OUTPUT);
   Serial.begin(RELAY_LINK_BAUD);
+  rs485.begin(PZEM_BAUD);
   ctrl.setResetCause(resetCause());
   ctrl.begin(millis());
   wdt_enable(WDTO_2S);                             // 2 s watchdog ...
@@ -102,5 +109,6 @@ void loop() {
     }
   }
   ctrl.tick(now);
+  meters.tick(now);
   // MCU supply/temperature are reported as 0 (unknown), as before.
 }

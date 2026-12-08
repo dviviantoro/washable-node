@@ -33,6 +33,7 @@ void rlBegin(const char *, const char *) {} void rlTick(uint32_t) {} void rlSetD
 static uint8_t g_cmdOn = 0; static int g_allOff = 0;
 bool rlRelay(uint8_t on, uint8_t, uint16_t) { g_cmdOn = on; return true; } void rlHealthStart() {}
 bool rlAllOff() { g_cmdOn = 0; g_allOff++; return true; } bool rlStatus() { return true; }
+RlMeter rlMeters[2]; void rlMeterAsk(uint8_t) {} bool rlMeterAddr(uint8_t) { return true; }
 
 #include "../../esp32-kiosk/src/main.cpp"
 #include "../../esp32-kiosk/src/i18n.cpp"
@@ -179,7 +180,7 @@ static int runTests() {
   svc = 0; jobStart(0, 0);                            // wash, 1st program
   uint32_t dur = jobs[0].durMs;
   ctl(3000);
-  check("wash relay (CH2) commanded", g_cmdOn == 0x02);
+  check("washer relays 1+2 commanded", g_cmdOn == 0x03);
   uint32_t r1 = jobRemainSec(0, g_ms);
   rl.up = false; for (int i = 0; i < 100; i++) { g_ms += 100; jobsTick(g_ms); }       // controller lost for 10 s
   uint32_t r2 = jobRemainSec(0, g_ms);
@@ -191,9 +192,9 @@ static int runTests() {
  jobsRestore();
   check("running cycle is restored after a restart", jobs[0].st == JS_RUN && jobRemainSec(0, g_ms) + 1 >= before && jobRemainSec(0, g_ms) <= before + 1);
   svc = 1; jobStart(1, 0); ctl(2000);
-  check("both machines run at once (CH2 + CH6)", g_cmdOn == 0x22);
+  check("both machines run at once (relays 1-4)", g_cmdOn == 0x0F);
   jobs[0].startMs = g_ms - dur; ctl(2000);
-  check("wash finishes, dryer keeps running", jobs[0].st == JS_DONE && jobs[1].st == JS_RUN && g_cmdOn == 0x20);
+  check("wash finishes, dryer keeps running", jobs[0].st == JS_DONE && jobs[1].st == JS_RUN && g_cmdOn == 0x0C);
   jobs[1].startMs = g_ms - jobs[1].durMs; ctl(2000);
   check("all off when everything is finished", jobs[1].st == JS_DONE && g_cmdOn == 0 && g_allOff > 0);
   { Preferences p; p.begin("jobs", true); check("nothing left to resume", p.getString("j0", "x") == "" && p.getString("j1", "x") == ""); }
@@ -324,9 +325,11 @@ int main(int argc, char **argv) {
     tap(286, 147); shot(dir, "edit-password", 300);                                  // the eye shows what was typed
     go(SC_SETTINGS); openEdit("PIN admin", "Tepat 6 angka", cfg.pin, 7, true, true, 6, SC_SETTINGS, onCfgSaved); settle(); tapPad(4); tapPad(2); tapPad(7); shot(dir, "edit-pin", 300);
   }
-  rl.up = true; rl.helloOk = true; go(SC_RTEST); shot(dir, "relay-test", 500);
-  rl.up = true; rl.helloOk = true; strlcpy(rl.fw, "0.2.0", sizeof rl.fw); strlcpy(rl.rst, "power", sizeof rl.rst);
-  rl.rxOk = 18234; rl.rxBad = 2; rl.cmdFail = 1; rl.upSec = 5421; rl.mask = 0x02;
+  rl.up = true; rl.helloOk = true; rl.mask = 0x03; strlcpy(rl.fw, "0.3.0", sizeof rl.fw);
+  rlMeters[0] = { true, 2304, 12480, 28450, 1234567 }; rlMeters[1] = {};          // washer meter answering, dryer meter not
+  go(SC_RTEST); shot(dir, "relay-test", 500); rl.mask = 0;
+  rl.up = true; rl.helloOk = true; strlcpy(rl.fw, "0.3.0", sizeof rl.fw); strlcpy(rl.rst, "power", sizeof rl.rst);
+  rl.rxOk = 18234; rl.rxBad = 2; rl.cmdFail = 1; rl.upSec = 5421; rl.mask = 0x03;
   svc = 0; jobStart(0, 1); jobs[0].startMs = g_ms - jobs[0].durMs * 40 / 100;
   go(SC_INFO); shot(dir, "info", 400);
   lv_obj_scroll_to_y(infoList, 330, LV_ANIM_OFF); shot(dir, "info-2", 400);

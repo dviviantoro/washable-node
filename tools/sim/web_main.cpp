@@ -37,6 +37,7 @@ void rlBegin(const char *, const char *) {} void rlTick(uint32_t) {} void rlSetD
 static uint8_t g_cmdOn = 0; static int g_allOff = 0;
 bool rlRelay(uint8_t on, uint8_t, uint16_t) { g_cmdOn = on; return true; } void rlHealthStart() {}
 bool rlAllOff() { g_cmdOn = 0; g_allOff++; return true; } bool rlStatus() { return true; }
+RlMeter rlMeters[2]; void rlMeterAsk(uint8_t) {} bool rlMeterAddr(uint8_t) { return true; }
 
 // The kiosk firmware now ships a FAKE demo QRIS (QRIS_PAYLOAD in esp32-kiosk/src/main.cpp). The preview still swaps the page's QR for the same
 // fake payload, so that tools/dashboard-shots/sheets.py (which fails the run if any published frame decodes to anything else) keeps working
@@ -63,7 +64,7 @@ static uint32_t g_rgba[320 * 480];
 static bool g_up = false;
 
 // the emulated controller always answers and follows the last relay command
-static void controllerTick() { rl.up = true; rl.helloOk = true; rl.mask = g_cmdOn; strlcpy(rl.fw, "0.2.0", sizeof rl.fw); }
+static void controllerTick() { rl.up = true; rl.helloOk = true; rl.mask = g_cmdOn; strlcpy(rl.fw, "0.3.0", sizeof rl.fw); }
 static void step(uint32_t ms) { for (uint32_t t = 0; t < ms; t += 5) { g_ms += 5; controllerTick(); loop(); } }
 static void settle() { int guard = 0; while (busy && guard++ < 2000) step(5); }
 static void go(Scr s) { showScreen(s); settle(); }
@@ -131,7 +132,7 @@ EMSCRIPTEN_KEEPALIVE void sim_skip(int sec) {
 }
 
 static void demoController() {       // what the documentation screenshots show on the controller pages
-  rl.up = true; rl.helloOk = true; strlcpy(rl.fw, "0.2.0", sizeof rl.fw); strlcpy(rl.rst, "power", sizeof rl.rst);
+  rl.up = true; rl.helloOk = true; strlcpy(rl.fw, "0.3.0", sizeof rl.fw); strlcpy(rl.rst, "power", sizeof rl.rst);
   rl.rxOk = 18234; rl.rxBad = 2; rl.cmdFail = 1; rl.upSec = 5421; rl.mask = 0x02;
 }
 static void demoHealth(int level) {  // 0 healthy, 1 attention (watchdog reset, lost pings), 2 failure (no controller)

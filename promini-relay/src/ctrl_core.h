@@ -7,10 +7,12 @@
  *   - no valid frame for HB_TIMEOUT_MS -> all relays off ("failsafe");
  *   - the controller only transmits as a reply or shortly after it last heard from the ESP32 (it stays silent while the
  *     ESP32 is being flashed over the shared USB-serial lines).
+ * It also passes on the readings of the two power meters (pzem.h) when the ESP32 asks for them.
  */
+#include "pzem.h"
 #include "relay_proto.h"
 
-#define CTRL_RELAYS      8
+#define CTRL_RELAYS      4
 #define HB_TIMEOUT_MS    3000UL
 #define SPEAK_WINDOW_MS  10000UL
 #define MAX_TTL_S        7200L
@@ -18,9 +20,20 @@
 #define ST_GAP_MS        100UL
 #define ST_WAIT_MS       800UL       // wait this long after the last ping for late answers
 
+// The ATmega328P has 2 KB of RAM: keep the message formats and command names in flash there. On the host it is plain C.
+#ifdef __AVR__
+#include <avr/pgmspace.h>
+#define CTRL_PRINTF(buf, cap, fmt, ...)  snprintf_P(buf, cap, PSTR(fmt), ##__VA_ARGS__)
+#define CTRL_IS(s, literal)              (!strcmp_P(s, PSTR(literal)))
+#else
+#define CTRL_PRINTF(buf, cap, fmt, ...)  snprintf(buf, cap, fmt, ##__VA_ARGS__)
+#define CTRL_IS(s, literal)              (!strcmp(s, literal))
+#endif
+
 struct CtrlHooks {
   void (*tx)(const char *frame, size_t n);     // send a complete "json*CRC\n" frame
-  void (*relay)(uint8_t ch, bool on);          // ch 0..7
+  void (*relay)(uint8_t ch, bool on);          // ch 0..3
+  PzemBus *meters;                             // nullptr = no meters
 };
 
 class Controller {
@@ -40,7 +53,7 @@ class Controller {
     char *body = rp::check(line, len);
     if (!body) {
       bad++;
-      if (speakable(now)) reply("{\"v\":1,\"t\":\"nack\",\"err\":\"crc\"}");
+      if (speakable(now)) { CTRL_PRINTF(jb, sizeof jb, "{\"v\":1,\"t\":\"nack\",\"err\":\"crc\"}"); reply(jb); }
       return;
     }
     lastValid = now;
@@ -52,17 +65,17 @@ class Controller {
     long id = -1;
     rp::str(body, "t", t, sizeof t);
     bool hasId = rp::num(body, "id", &id);
-    if (!strcmp(t, "hb")) {
+    if (CTRL_IS(t, "hb")) {
       long seq = 0;
       rp::num(body, "seq", &seq);
-      snprintf(jb, sizeof jb, "{\"v\":1,\"t\":\"hb\",\"seq\":%ld,\"mask\":%u,\"up\":%lu}", seq, relayMask, (unsigned long)(now / 1000));
+      CTRL_PRINTF(jb, sizeof jb, "{\"v\":1,\"t\":\"hb\",\"seq\":%ld,\"mask\":%u,\"up\":%lu}", seq, relayMask, (unsigned long)(now / 1000));
       reply(jb);
-    } else if (!strcmp(t, "ping")) {                          // health check, ESP32 -> controller: echo the number back
+    } else if (CTRL_IS(t, "ping")) {                          // health check, ESP32 -> controller: echo the number back
       long n = 0;
       rp::num(body, "n", &n);
-      snprintf(jb, sizeof jb, "{\"v\":1,\"t\":\"pong\",\"n\":%ld}", n);
+      CTRL_PRINTF(jb, sizeof jb, "{\"v\":1,\"t\":\"pong\",\"n\":%ld}", n);
       reply(jb);
-    } else if (!strcmp(t, "pong")) {                          // answer to one of our self-test pings
+    } else if (CTRL_IS(t, "pong")) {                          // answer to one of our self-test pings
       long n = 0;
       if (stActive && rp::num(body, "n", &n) && n >= 1 && n <= stSent && !stGot[n - 1]) {
         stGot[n - 1] = true;
@@ -71,7 +84,11 @@ class Controller {
         stRttSum += r;
         if (r > stRttMax) stRttMax = r;
       }
-    } else if (!strcmp(t, "cmd")) {
+    } else if (CTRL_IS(t, "meter")) {                         // readings of one meter: n = 1 washer, 2 dryer
+      long n = 0;
+      if (rp::num(body, "n", &n) && n >= 1 && n <= PZEM_METERS) meterReply((uint8_t)n);
+      else nack(hasId, id, "args");
+    } else if (CTRL_IS(t, "cmd")) {
       command(body, hasId, id, now);
     } else {
       nack(hasId, id, "type");
@@ -108,12 +125,12 @@ class Controller {
     if (stSent < stN && (int32_t)(now - stNext) >= 0) {
       stSentAt[stSent] = now;
       stSent++;
-      snprintf(jb, sizeof jb, "{\"v\":1,\"t\":\"ping\",\"n\":%u}", stSent);
+      CTRL_PRINTF(jb, sizeof jb, "{\"v\":1,\"t\":\"ping\",\"n\":%u}", stSent);
       reply(jb);
       stNext = now + ST_GAP_MS;
       stLastSent = now;
     } else if (stSent >= stN && (stOk >= stN || (now - stLastSent) > ST_WAIT_MS)) {
-      snprintf(jb, sizeof jb, "{\"v\":1,\"t\":\"evt\",\"e\":\"selftest\",\"n\":%u,\"ok\":%u,\"rtt\":%lu,\"max\":%lu}", stN, stOk,
+      CTRL_PRINTF(jb, sizeof jb, "{\"v\":1,\"t\":\"evt\",\"e\":\"selftest\",\"n\":%u,\"ok\":%u,\"rtt\":%lu,\"max\":%lu}", stN, stOk,
                (unsigned long)(stOk ? stRttSum / stOk : 0), (unsigned long)stRttMax);
       reply(jb);
       stActive = false;
@@ -134,25 +151,34 @@ class Controller {
     size_t n = strlen(json);
     if (n + 7 > sizeof jb) return;
     if (json != jb) memcpy(jb, json, n + 1);
-    snprintf(jb + n, 7, "*%04X\n", rp::crc16((const uint8_t *)jb, n));
+    CTRL_PRINTF(jb + n, 7, "*%04X\n", rp::crc16((const uint8_t *)jb, n));
     hk.tx(jb, n + 6);
     txN++;
   }
   void nack(bool hasId, long id, const char *err) {
-    if (hasId) snprintf(jb, sizeof jb, "{\"v\":1,\"t\":\"nack\",\"id\":%ld,\"err\":\"%s\"}", id, err);
-    else snprintf(jb, sizeof jb, "{\"v\":1,\"t\":\"nack\",\"err\":\"%s\"}", err);
+    if (hasId) CTRL_PRINTF(jb, sizeof jb, "{\"v\":1,\"t\":\"nack\",\"id\":%ld,\"err\":\"%s\"}", id, err);
+    else CTRL_PRINTF(jb, sizeof jb, "{\"v\":1,\"t\":\"nack\",\"err\":\"%s\"}", err);
     reply(jb);
   }
   void ack(long id, const char *extra, uint32_t now) {
-    snprintf(jb, sizeof jb, "{\"v\":1,\"t\":\"ack\",\"id\":%ld,\"ok\":1,\"mask\":%u,\"up\":%lu%s}", id, relayMask, (unsigned long)(now / 1000), extra);
+    CTRL_PRINTF(jb, sizeof jb, "{\"v\":1,\"t\":\"ack\",\"id\":%ld,\"ok\":1,\"mask\":%u,\"up\":%lu%s}", id, relayMask, (unsigned long)(now / 1000), extra);
     reply(jb);
   }
   void evtRelay(uint8_t ch, const char *why) {
-    snprintf(jb, sizeof jb, "{\"v\":1,\"t\":\"evt\",\"e\":\"relay\",\"ch\":%u,\"on\":%u,\"why\":\"%s\",\"mask\":%u}", ch + 1, (relayMask >> ch) & 1, why, relayMask);
+    CTRL_PRINTF(jb, sizeof jb, "{\"v\":1,\"t\":\"evt\",\"e\":\"relay\",\"ch\":%u,\"on\":%u,\"why\":\"%s\",\"mask\":%u}", ch + 1, (relayMask >> ch) & 1, why, relayMask);
     reply(jb);
   }
   void evtFailsafe() {
-    snprintf(jb, sizeof jb, "{\"v\":1,\"t\":\"evt\",\"e\":\"failsafe\",\"why\":\"hb_timeout\",\"mask\":%u}", relayMask);
+    CTRL_PRINTF(jb, sizeof jb, "{\"v\":1,\"t\":\"evt\",\"e\":\"failsafe\",\"why\":\"hb_timeout\",\"mask\":%u}", relayMask);
+    reply(jb);
+  }
+  void meterReply(uint8_t n) {
+    PzemReading m;
+    if (hk.meters && hk.meters->reading((uint8_t)(n - 1), &m))
+      CTRL_PRINTF(jb, sizeof jb, "{\"v\":1,\"t\":\"meter\",\"n\":%u,\"live\":1,\"dv\":%u,\"ma\":%lu,\"dw\":%lu,\"wh\":%lu,\"dhz\":%u,\"pf\":%u}", n,
+               m.decivolts, (unsigned long)m.milliamps, (unsigned long)m.deciwatts, (unsigned long)m.wattHours, m.decihertz, m.powerFactor);
+    else
+      CTRL_PRINTF(jb, sizeof jb, "{\"v\":1,\"t\":\"meter\",\"n\":%u,\"live\":0}", n);
     reply(jb);
   }
   void setRelay(uint8_t ch, bool on) {
@@ -164,29 +190,35 @@ class Controller {
     if (!hasId) { nack(false, 0, "id"); return; }
     char op[10] = "";
     rp::str(body, "op", op, sizeof op);
-    if (!strcmp(op, "hello")) {
-      snprintf(exb, sizeof exb, ",\"fw\":\"%s\",\"relays\":%d,\"rst\":\"%s\",\"bad\":%lu", fw, CTRL_RELAYS, rst, (unsigned long)bad);
+    if (CTRL_IS(op, "hello")) {
+      CTRL_PRINTF(exb, sizeof exb, ",\"fw\":\"%s\",\"relays\":%d,\"rst\":\"%s\",\"bad\":%lu", fw, CTRL_RELAYS, rst, (unsigned long)bad);
       ack(id, exb, now);
-    } else if (!strcmp(op, "status")) {
+    } else if (CTRL_IS(op, "status")) {
       ack(id, "", now);
-    } else if (!strcmp(op, "health")) {                       // counters and sensors, for the kiosk's health page
-      snprintf(exb, sizeof exb, ",\"fw\":\"%s\",\"rst\":\"%s\",\"rx\":%lu,\"tx\":%lu,\"bad\":%lu,\"vdd\":%d,\"temp\":%d",
+    } else if (CTRL_IS(op, "health")) {                       // counters and sensors, for the kiosk's health page
+      CTRL_PRINTF(exb, sizeof exb, ",\"fw\":\"%s\",\"rst\":\"%s\",\"rx\":%lu,\"tx\":%lu,\"bad\":%lu,\"vdd\":%d,\"temp\":%d",
                fw, rst, (unsigned long)rxOk, (unsigned long)txN, (unsigned long)bad, vdd, temp);
       ack(id, exb, now);
-    } else if (!strcmp(op, "selftest")) {                     // "ping me n times": the controller -> ESP32 half of the health check
+    } else if (CTRL_IS(op, "selftest")) {                     // "ping me n times": the controller -> ESP32 half of the health check
       long n = 10;
       rp::num(body, "n", &n);
       if (n < 1 || n > ST_MAX) { nack(true, id, "args"); return; }
       stN = (uint8_t)n; stSent = 0; stOk = 0; stRttSum = 0; stRttMax = 0; stLastSent = now; stNext = now + ST_GAP_MS; stActive = true;
       for (uint8_t i = 0; i < ST_MAX; i++) stGot[i] = false;
       ack(id, "", now);
-    } else if (!strcmp(op, "alloff")) {
+    } else if (CTRL_IS(op, "meteraddr")) {                    // give the ONE connected meter its address: 1 washer, 2 dryer
+      long a = 0;
+      if (!rp::num(body, "addr", &a) || a < 1 || a > PZEM_METERS || !hk.meters) { nack(true, id, "args"); return; }
+      if (hk.meters->live(0) && hk.meters->live(1)) { nack(true, id, "two_meters"); return; }   // would give both the same address
+      hk.meters->setAddress((uint8_t)a);
+      ack(id, "", now);
+    } else if (CTRL_IS(op, "alloff")) {
       for (uint8_t i = 0; i < CTRL_RELAYS; i++) setRelay(i, false);
       ack(id, "", now);
-    } else if (!strcmp(op, "relay")) {
+    } else if (CTRL_IS(op, "relay")) {
       uint8_t on = 0, off = 0;
       int ron = rp::list(body, "on", &on), roff = rp::list(body, "off", &off);
-      if (ron < 0 || roff < 0) { nack(true, id, "bad_ch"); return; }
+      if (ron < 0 || roff < 0 || ((on | off) >> CTRL_RELAYS)) { nack(true, id, "bad_ch"); return; }
       if (ron == 0 && roff == 0) { nack(true, id, "args"); return; }
       if (on & off) { nack(true, id, "conflict"); return; }
       long ttl = 0;

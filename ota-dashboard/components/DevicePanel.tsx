@@ -18,8 +18,8 @@ const NODES: NodeDef[] = [
   { id: "display", x: 16, y: 148, w: 150, h: 88, tone: "ui", title: "Touch display", lines: ["3.5″ · 320 × 480", "ST7796 + touch"] },
   { id: "esp32", x: 250, y: 112, w: 190, h: 160, tone: "mcu", title: "ESP32 kiosk", lines: ["ESP32-3248S035", "screens · QRIS · timers", "decides what runs"] },
   { id: "ctrl", x: 620, y: 112, w: 190, h: 160, tone: "mcu", title: "Relay controller", lines: ["Arduino Pro Mini", "3.3 V · 8 MHz", "switches the relays", "enforces safety"] },
-  { id: "wash", x: 890, y: 52, w: 154, h: 96, tone: "io", title: "Wash relays", lines: ["CH 1 – 4", "D2 D3 D4 D5"] },
-  { id: "dry", x: 890, y: 236, w: 154, h: 96, tone: "io", title: "Dry relays", lines: ["CH 5 – 8", "D6 D7 D8 D9"] },
+  { id: "wash", x: 890, y: 52, w: 154, h: 96, tone: "io", title: "Wash relays", lines: ["relays 1 – 2", "A0 · A1"] },
+  { id: "dry", x: 890, y: 236, w: 154, h: 96, tone: "io", title: "Dry relays", lines: ["relays 3 – 4", "D7 · D6"] },
   { id: "cloud", x: 190, y: 8, w: 170, h: 62, tone: "net", title: "Backend API", lines: ["Machine API · planned"], planned: true },
   { id: "ota", x: 380, y: 8, w: 170, h: 62, tone: "net", title: "OTA server", lines: ["firmware updates"] },
   { id: "usb", x: 260, y: 318, w: 170, h: 54, tone: "tool", title: "This computer", lines: ["USB flash"] },
@@ -63,7 +63,7 @@ function Table({ head, rows }: { head: string[]; rows: ReactNode[][] }) {
   );
 }
 
-const RELAY_ROWS = (from: number, pins: string[], role: string): ReactNode[][] => pins.map((p, i) => [`CH ${from + i}`, <code key="p">{p}</code>, `relay board IN${from + i}`, role]);
+const RELAY_ROWS = (from: number, pins: string[], role: string): ReactNode[][] => pins.map((p, i) => [`Relay ${from + i}`, <code key="p">{p}</code>, `relay board IN${from + i}`, role]);
 
 export function DevicePanel({ token, releases, onReleased, onUnauthorized, onOpenTab }: {
   token: string; releases: Release[]; onReleased: () => void; onUnauthorized: () => void; onOpenTab: (t: "backend" | "releases") => void;
@@ -137,10 +137,11 @@ export function DevicePanel({ token, releases, onReleased, onUnauthorized, onOpe
       detail = (
         <section className="card stack">
           <h2>Relay controller · Arduino Pro Mini</h2>
-          <p className="muted small">A small, separate board whose only job is to switch the 8 relays safely. It obeys the ESP32 but refuses anything unsafe, and switches everything off if the ESP32 stops talking.</p>
+          <p className="muted small">A small, separate board that switches the 4 relays safely and reads the two power meters. It obeys the ESP32 but refuses anything unsafe, and switches everything off if the ESP32 stops talking.</p>
           <Facts rows={[
             ["Board", "Arduino Pro Mini 3.3 V / 8 MHz (ATmega328P, 32 KB flash, 2 KB RAM)"],
-            ["Relays", "8 outputs: channels 1–4 wash machine, 5–8 dryer"],
+            ["Relays", "4 outputs: 1–2 wash machine, 3–4 dryer"],
+            ["Power meters", <>two PZEM-014/016 over RS485: <code>D8</code> RX, <code>D9</code> TX</>],
             ["Serial", <><code>D1</code> TX, <code>D0</code> RX (hardware UART)</>],
             ["Programming", "3.3 V FTDI adapter on the 6-pin header (Optiboot); the board has no USB port"],
           ]} />
@@ -158,19 +159,19 @@ export function DevicePanel({ token, releases, onReleased, onUnauthorized, onOpe
     case "wash":
       detail = (
         <section className="card stack">
-          <h2>Wash relays · channels 1–4</h2>
-          <p className="muted small">The Pro Mini pins that drive the relay board inputs for the washing machine. Which channel does what (motor, water inlet, drain, …) is decided by the ESP32 firmware, so the controller itself stays generic.</p>
-          <Table head={["Channel", "Pro Mini pin", "Goes to", "Group"]} rows={RELAY_ROWS(1, ["D2", "D3", "D4", "D5"], "wash")} />
-          <p className="muted small">Relays are active-high by default; many relay modules are active-low, so check yours before connecting loads. Test each one from the kiosk: Settings → Tes relay.</p>
+          <h2>Wash relays · 1 and 2</h2>
+          <p className="muted small">The Pro Mini pins that drive the relay board inputs for the washing machine. When each relay closes is decided by the ESP32 firmware, so the controller itself stays generic.</p>
+          <Table head={["Relay", "Pro Mini pin", "Goes to", "Group"]} rows={RELAY_ROWS(1, ["A0", "A1"], "wash")} />
+          <p className="muted small">A HIGH pin closes the relay. Test each one from the kiosk, with the loads disconnected first: Settings → Tes relay.</p>
         </section>
       );
       break;
     case "dry":
       detail = (
         <section className="card stack">
-          <h2>Dry relays · channels 5–8</h2>
-          <p className="muted small">The same controller also runs the dryer, on its own channels. Wash and dry are independent, so a customer can start a dry cycle while the wash is still running.</p>
-          <Table head={["Channel", "Pro Mini pin", "Goes to", "Group"]} rows={RELAY_ROWS(5, ["D6", "D7", "D8", "D9"], "dry")} />
+          <h2>Dry relays · 3 and 4</h2>
+          <p className="muted small">The same controller also runs the dryer, on its own relays. Wash and dry are independent, so a customer can start a dry cycle while the wash is still running.</p>
+          <Table head={["Relay", "Pro Mini pin", "Goes to", "Group"]} rows={RELAY_ROWS(3, ["D7", "D6"], "dry")} />
           <p className="muted small">Use an opto-isolated relay board and fuses on the mains side.</p>
         </section>
       );

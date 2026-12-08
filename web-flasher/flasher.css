@@ -92,17 +92,6 @@ h2 { font: 600 34px/1.15 var(--display); }
 .pins th, .pins td { padding: 3px 12px 3px 0; }
 .pins td { border-top: 1px solid var(--ring); font-weight: 700; }
 
-.choice { border: 0; padding: 0; margin-top: 10px; display: grid; gap: 10px; }
-.choice legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.choice label {
-  display: grid; grid-template-columns: 20px 1fr; gap: 12px; padding: 12px 14px; cursor: pointer;
-  border: 1.5px solid var(--ring); border-radius: 18px; transition: border-color .2s, background-color .2s;
-}
-.choice label:hover { border-color: var(--muted); }
-.choice label:has(input:checked) { border-color: var(--accent); background: rgb(255 200 87 / .12); }
-.choice input { width: 18px; height: 18px; margin-top: 3px; accent-color: var(--warm); }
-.choice span { color: var(--light); font-size: 14px; line-height: 1.45; }
-.choice b { display: block; color: var(--text); font: 600 17px var(--display); }
 .hint { display: block; margin-top: 10px; color: var(--muted); font-size: 13.5px; }
 
 .go {

@@ -203,7 +203,7 @@
   },
   {
    "name": "Relay test",
-   "expect": "relay controller test page with 8 channels"
+   "expect": "relay controller test page with 4 relays and 2 power meters"
   },
   {
    "name": "Device info 1",

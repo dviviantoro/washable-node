@@ -52,11 +52,11 @@ def promini():
     s.append(box(bx + 68, by + 250, 44, 30, "#222B3F", "#566", 6)); s.append(txt(bx + 90, by + 269, "RESET", "s", "middle"))
     s.append(f'<circle cx="{bx + 120}" cy="{by + 124}" r="6" fill="{BLUE}"/>')
     s.append(txt(bx + 90, by + 120, "LED", "s", "end")); s.append(txt(bx + 90, by + 132, "D13", "s", "end"))
-    left = [("TXO", "D1 (TX) -> ESP32 GPIO3 (RX)", TEAL), ("RXI", "D0 (RX) <- ESP32 GPIO1 (TX)", TEAL), ("RST", "reset", GREY), ("GND", "GND (common with ESP32 + relay board)", "#999"),
-            ("D2", "CH1 -> relay IN1", BLUE), ("D3", "CH2 -> relay IN2", BLUE), ("D4", "CH3 -> relay IN3", BLUE), ("D5", "CH4 -> relay IN4", BLUE),
-            ("D6", "CH5 -> relay IN5", ORANGE), ("D7", "CH6 -> relay IN6", ORANGE), ("D8", "CH7 -> relay IN7", ORANGE), ("D9", "CH8 -> relay IN8", ORANGE)]
-    right = [("RAW", "5 V in (shared with ESP32 VIN)", RED), ("GND", "GND", "#999"), ("RST", "reset", GREY), ("VCC", "3.3 V out (logic)", RED),
-             ("A3", "", GREY), ("A2", "", GREY), ("A1", "", GREY), ("A0", "", GREY),
+    left = [("TXO", "D1 (TX) -> ESP32 GPIO3 (RX)", TEAL), ("RXI", "D0 (RX) <- ESP32 GPIO1 (TX)", TEAL), ("RST", "reset", GREY), ("GND", "GND (common: ESP32, relay board, RS485)", "#999"),
+            ("D2", "", GREY), ("D3", "", GREY), ("D4", "", GREY), ("D5", "", GREY),
+            ("D6", "relay 4 (dry)", ORANGE), ("D7", "relay 3 (dry)", ORANGE), ("D8", "RS485 receive", MINT), ("D9", "RS485 send", MINT)]
+    right = [("RAW", "5 V in (shared with ESP32 VIN)", RED), ("GND", "GND", "#999"), ("RST", "reset", GREY), ("VCC", "3.3 V out (RS485 module)", RED),
+             ("A3", "", GREY), ("A2", "", GREY), ("A1", "relay 2 (wash)", BLUE), ("A0", "relay 1 (wash)", BLUE),
              ("D13", "on-board LED (free)", GREY), ("D12", "", GREY), ("D11", "", GREY), ("D10", "", GREY)]
     for i, (n, d, c) in enumerate(left):
         y = by + 34 + i * 36
@@ -69,15 +69,15 @@ def promini():
         s.append(txt(bx + bw - 16, y + 4, n, "b", "end"))
         if d: s.append(txt(bx + bw + 16, y + 4, d, "", "start", c if c != GREY else MUTE))
     ly = H - 24
-    for i, (c, t) in enumerate([(BLUE, "wash relay (CH1-4)"), (ORANGE, "dry relay (CH5-8)"), (TEAL, "serial link to ESP32"), (RED, "power"), (PUR, "programming")]):
-        x = 40 + i * 140
+    for i, (c, t) in enumerate([(BLUE, "wash relays 1-2"), (ORANGE, "dry relays 3-4"), (TEAL, "link to ESP32"), (MINT, "RS485 meters"), (RED, "power"), (PUR, "programming")]):
+        x = 40 + i * 120
         s.append(f'<circle cx="{x}" cy="{ly}" r="6" fill="{c}"/>'); s.append(txt(x + 12, ly + 4, t, "s"))
     s.append("</svg>")
     return "".join(s)
 
 # ------------------------------------------------------------------ system wiring
 def wiring():
-    W, H = 1100, 640
+    W, H = 1100, 800
     s = [head(W, H)]
     s.append(txt(W / 2, 34, "washable - system wiring", "t", "middle"))
     s.append(txt(W / 2, 54, "3.3 V serial between the boards, one common ground, one shared 5 V supply", "s", "middle"))
@@ -106,42 +106,64 @@ def wiring():
     for i, (n, c) in enumerate(sp):
         y = sy + 116 + i * 28
         s.append(f'<circle cx="{sx}" cy="{y}" r="7" fill="{c}"/>'); s.append(txt(sx + 16, y + 4, n, "b"))
-    rp = [("D2", BLUE, "CH1"), ("D3", BLUE, "CH2"), ("D4", BLUE, "CH3"), ("D5", BLUE, "CH4"),
-          ("D6", ORANGE, "CH5"), ("D7", ORANGE, "CH6"), ("D8", ORANGE, "CH7"), ("D9", ORANGE, "CH8")]
-    for i, (n, c, ch) in enumerate(rp):
-        y = sy + 70 + i * 32
-        s.append(f'<circle cx="{sx + sw}" cy="{y}" r="7" fill="{c}"/>'); s.append(txt(sx + sw - 16, y + 4, n + "  " + ch, "b", "end"))
-    s.append(txt(sx + sw / 2, sy + 322, "FTDI header: upload (3.3 V)", "s", "middle", PUR))
+    rp = [("A0", BLUE), ("A1", BLUE), ("D7", ORANGE), ("D6", ORANGE)]
+    for i, (n, c) in enumerate(rp):
+        y = sy + 90 + i * 52
+        s.append(f'<circle cx="{sx + sw}" cy="{y}" r="7" fill="{c}"/>'); s.append(txt(sx + sw - 16, y + 4, n + "  relay " + str(i + 1), "b", "end"))
+    bottom = [("VCC", RED), ("GND", "#999"), ("D8", MINT), ("D9", MINT)]
+    for i, (n, c) in enumerate(bottom):
+        x = sx + 35 + i * 50
+        s.append(f'<circle cx="{x}" cy="{sy + sh}" r="7" fill="{c}"/>'); s.append(txt(x, sy + sh - 14, n, "b", "middle"))
+    s.append(txt(sx + sw / 2, sy + 290, "FTDI header: upload (3.3 V)", "s", "middle", PUR))
     # relay board
     rx, ry, rw, rh = 800, 110, 260, 330
     s.append(box(rx, ry, rw, rh, "#10244A", "#3F6AA8"))
-    s.append(txt(rx + rw / 2, ry + 28, "8-channel relay board", "b", "middle"))
-    s.append(txt(rx + rw / 2, ry + 46, "opto-isolated, 5 V coils", "s", "middle"))
-    for i in range(8):
-        y = ry + 70 + i * 32
-        c = BLUE if i < 4 else ORANGE
+    s.append(txt(rx + rw / 2, ry + 28, "4-channel relay board", "b", "middle"))
+    s.append(txt(rx + rw / 2, ry + 46, "a HIGH input closes the relay", "s", "middle"))
+    for i in range(4):
+        y = ry + 90 + i * 52
+        c = BLUE if i < 2 else ORANGE
         s.append(f'<circle cx="{rx}" cy="{y}" r="7" fill="{c}"/>'); s.append(txt(rx + 16, y + 4, f"IN{i + 1}", "b"))
-        s.append(txt(rx + rw - 16, y + 4, ("wash" if i < 4 else "dry") + f" CH{i + 1}", "s", "end"))
+        s.append(txt(rx + rw - 16, y + 4, ("wash" if i < 2 else "dry") + " contact", "s", "end"))
     # signal wires ESP32 <-> Pro Mini
     ey1, ey2, ey3, ey4 = ey + 116, ey + 144, ey + 172, ey + 200
     s.append(wire([(ex + 240, ey2), (360, ey2), (360, sy + 116), (sx, sy + 116)], TEAL))          # TX0 -> PA3
     s.append(wire([(ex + 240, ey3), (380, ey3), (380, sy + 144), (sx, sy + 144)], TEAL))          # RX0 <- PA2
     s.append(wire([(ex + 240, ey4), (400, ey4), (400, sy + 172), (sx, sy + 172)], "#999"))        # GND
-    s.append(wire([(ex + 240, ey1), (420, ey1), (420, sy + 200), (sx, sy + 200)], RED))           # 5V
+    s.append(wire([(ex + 240, ey1), (320, ey1), (320, ey1 - 28), (420, ey1 - 28), (420, sy + 200), (sx, sy + 200)], RED))   # 5V, routed clear of D0
     s.append(txt(350, ey2 - 6, "TX0 -> D0", "s", "end", TEAL)); s.append(txt(350, ey3 + 16, "RX0 <- D1", "s", "end", TEAL))
     # relay wires
-    for i in range(8):
-        y = sy + 70 + i * 32
-        s.append(wire([(sx + sw, y), (rx - 0, ry + 70 + i * 32)], BLUE if i < 4 else ORANGE, 2))
+    for i in range(4):
+        y = sy + 90 + i * 52
+        s.append(wire([(sx + sw, y), (rx, y)], BLUE if i < 2 else ORANGE, 2))
+    # RS485 module and the two meters
+    mx, my, mw, mh = 440, 500, 220, 110
+    for i, c in enumerate([RED, "#999", MINT, MINT]):
+        x = sx + 35 + i * 50
+        s.append(wire([(x, sy + sh), (x, my)], c, 2))
+        s.append(f'<circle cx="{x}" cy="{my}" r="6" fill="{c}"/>')
+    s.append(box(mx, my, mw, mh, "#10244A", "#3F6AA8"))
+    s.append(txt(mx + mw / 2, my + 44, "RS485 module", "b", "middle"))
+    s.append(txt(mx + mw / 2, my + 62, "switches direction by itself", "s", "middle"))
+    s.append(txt(mx + mw / 2, my + 78, "powered from 3.3 V", "s", "middle"))
+    s.append(txt(mx + mw - 12, my + 99, "A   B", "b", "end"))
+    for k, (name, addr, c) in enumerate([("washer", 1, BLUE), ("dryer", 2, ORANGE)]):
+        y = 478 + k * 82
+        s.append(box(800, y, 260, 66, "#10244A", "#3F6AA8"))
+        s.append(txt(930, y + 27, f"PZEM-014 / 016 - {name}", "b", "middle", c))
+        s.append(txt(930, y + 47, f"Modbus address {addr}, mains on its L/N", "s", "middle"))
+        s.append(wire([(mx + mw, 560), (730, 560), (730, y + 33), (800, y + 33)], MINT))
+    s.append(txt(742, 556, "A, B", "s", "start", MINT))
     # power rail
-    s.append(box(40, 500, 1020, 100, "#0B1A33", "#2B73B0"))
-    s.append(txt(60, 526, "Power and safety", "b"))
-    notes = ["5 V supply (>= 2 A): ESP32 VIN, Pro Mini RAW and relay board VCC share it; all grounds connected (ESP32 GND - Pro Mini GND - relay GND).",
-             "Mains / pump / heater loads go only through the relay contacts, behind fuses and a hardware emergency stop that does not rely on software.",
-             "Relay modules are often ACTIVE-LOW: set RELAY_ACTIVE_HIGH 0 in promini-relay/src/main.cpp if the relays click on at power-up.",
-             "Unplug the ESP32 TX wire (or use a 1 k series resistor) while uploading to the Pro Mini over FTDI, and the Pro Mini TX wire while flashing the ESP32 over USB (shared UART)."]
+    s.append(box(40, 660, 1020, 116, "#0B1A33", "#2B73B0"))
+    s.append(txt(60, 686, "Power and safety", "b"))
+    notes = ["5 V supply (>= 2 A): ESP32 VIN, Pro Mini RAW and relay board VCC share it; all grounds connected.",
+             "Mains wiring (relay contacts, meters) is work for a qualified person: fuses, and a hardware emergency stop that does not rely on software.",
+             "D8 must never see more than 3.3 V: power the RS485 module from the Pro Mini's VCC. Each meter powers its own RS485 side: leave its 5 V pin open.",
+             "Wire a meter's L/N before the relay, so it stays powered and keeps answering while the relay is open.",
+             "Unplug the ESP32 TX wire while uploading to the Pro Mini over FTDI, and the Pro Mini TX wire while flashing the ESP32 over USB (shared UART)."]
     for i, n in enumerate(notes):
-        s.append(txt(60, 548 + i * 16, n, "s"))
+        s.append(txt(60, 706 + i * 15, n, "s"))
     s.append("</svg>")
     return "".join(s)
 

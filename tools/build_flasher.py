@@ -25,7 +25,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PAGE_FILES = ["index.html", "flasher.css", "app.js", "avr-flash.js"]
 KIOSK_ENV = "esp32-3248s035"
-DRIVER_ENVS = {"high": "promini_3v3_8mhz", "low": "promini_3v3_8mhz_active_low"}    # relay board type -> build
+DRIVER_ENV = "promini_3v3_8mhz"
 
 # (npm package, its checksum as package-lock.json writes it, {path in the package: path in the site})
 PACKAGES = [
@@ -88,8 +88,7 @@ def add_kiosk(site, pio, version):
 def add_driver(site):
     folder = site / "promini"
     folder.mkdir()
-    for level, env in DRIVER_ENVS.items():
-        shutil.copy(ROOT / "promini-relay/.pio/build" / env / "firmware.hex", folder / f"relay-active-{level}.hex")
+    shutil.copy(ROOT / "promini-relay/.pio/build" / DRIVER_ENV / "firmware.hex", folder / "relay.hex")
 
 
 def add_vendor(site):
@@ -131,7 +130,7 @@ def main():
     }
     pio = find_pio()
     subprocess.run([pio, "run", "-d", "esp32-kiosk", "-e", KIOSK_ENV], cwd=ROOT, check=True)
-    subprocess.run([pio, "run", "-d", "promini-relay", *[a for env in DRIVER_ENVS.values() for a in ("-e", env)]], cwd=ROOT, check=True)
+    subprocess.run([pio, "run", "-d", "promini-relay", "-e", DRIVER_ENV], cwd=ROOT, check=True)
 
     shutil.rmtree(site, ignore_errors=True)
     site.mkdir(parents=True)

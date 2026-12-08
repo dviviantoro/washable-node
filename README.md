@@ -21,8 +21,8 @@ washable.code-workspace   VS Code multi-root workspace (one PlatformIO project p
 
 ```
  ┌─────────────────────┐ UART0 57600, JSON lines + CRC16  ┌──────────────────────────┐
- │  ESP32-3248S035     │ GPIO1 TX ──────────────────> D0  │  Arduino Pro Mini        │── 8 relays
- │  kiosk (esp32-kiosk)│ GPIO3 RX <────────────────── D1  │  3.3 V / 8 MHz           │   1-4 wash, 5-8 dry
+ │  ESP32-3248S035     │ GPIO1 TX ──────────────────> D0  │  Arduino Pro Mini        │── 4 relays: 1-2 wash, 3-4 dry
+ │  kiosk (esp32-kiosk)│ GPIO3 RX <────────────────── D1  │  3.3 V / 8 MHz           │── RS485: 2 PZEM power meters
  └─────────────────────┘                                  └──────────────────────────┘
 ```
 
@@ -39,7 +39,7 @@ All pages, wiring and flows: [esp32-kiosk/README.md](esp32-kiosk/README.md) (kio
 | Board | You need | On the page |
 |---|---|---|
 | Kiosk (ESP32-3248S035) | USB data cable | *Install kiosk firmware*. Leave *Erase device* unticked to keep Wi-Fi, PIN and settings. |
-| Relay controller (Pro Mini 3.3 V / 8 MHz) | 3.3 V USB-serial adapter on the 6-pin header | Choose an **active-low** or **active-high** relay board, then *Flash relay driver*. |
+| Relay controller (Pro Mini 3.3 V / 8 MHz) | 3.3 V USB-serial adapter on the 6-pin header | *Flash relay driver* |
 
 The page is rebuilt from `master` whenever a push changes the firmware or the page, so it flashes the newest code, not a tagged release.
 One-time setup (switching GitHub Pages on) and local preview: [web-flasher/README.md](web-flasher/README.md).
@@ -53,8 +53,7 @@ pio run -d esp32-kiosk -t upload        # flash over USB
 
 # relay controller firmware
 pio run -d promini-relay                 # build
-pio run -d promini-relay -t upload       # upload through a 3.3 V FTDI adapter (active-high relay board)
-pio run -d promini-relay -e promini_3v3_8mhz_active_low -t upload   # the same for an active-low relay board
+pio run -d promini-relay -t upload       # upload through a 3.3 V FTDI adapter
 
 # tests (no hardware needed)
 ./tests/run_host_tests.sh               # relay controller core + ESP32 link
@@ -77,7 +76,7 @@ The serial `#x` debug keys are compiled out of the firmware; for bench work only
 | Tag | What | Workflow |
 |---|---|---|
 | `v1.2.0` | **Kiosk firmware** release. Attaches `firmware.bin` + `manifest.json`; the kiosks update themselves from `releases/latest/download/manifest.json`. | `.github/workflows/esp32-release.yml` |
-| `relay-v0.2.0` | Relay controller firmware (`promini-relay-0.2.0.hex`, the active-high build). Published with `--latest=false` so it can never become the repo's *latest* release. | `.github/workflows/promini-release.yml` |
+| `relay-v0.3.0` | Relay controller firmware (`promini-relay-0.3.0.hex`). Published with `--latest=false` so it can never become the repo's *latest* release. | `.github/workflows/promini-release.yml` |
 
 Keep it that way: the kiosks' OTA URL always resolves to the *latest* release, so only `v*` kiosk releases may be "latest".
 
