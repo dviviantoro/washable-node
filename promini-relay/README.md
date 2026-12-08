@@ -8,7 +8,7 @@ Part of the [washable monorepo](../README.md); protocol: [../docs/relay-protocol
 
 Use the **3.3 V / 8 MHz** Pro Mini, so its serial pins talk to the ESP32 directly. The **5 V / 16 MHz** version would need a level shifter on its TX line.
 There is no USB port on the Pro Mini: flash it through a **3.3 V FTDI / USB-serial adapter** on the 6-pin header, [from the browser](https://dviviantoro.github.io/washable-node/) or with PlatformIO (see [Build and flash](#build-and-flash)).
-The 3.3 V board normally ships with the old Arduino bootloader (ATmegaBOOT, 57600 baud). Flashing works with it and with Optiboot, but read the [watchdog warning](#safety-rules) before field use.
+The 3.3 V board normally ships with the old Arduino bootloader (ATmegaBOOT, 57600 baud). Flashing and the [watchdog](#watchdog) work with it and with Optiboot, so no ISP programmer is needed.
 
 ### Pins used by this firmware
 
@@ -67,21 +67,26 @@ flowchart TD
   T1 -- yes --> T2[that relay OFF, send evt relay why=ttl]
   L -.-> T3{no frame for 3 s?}
   T3 -- yes --> T4[ALL relays OFF, evt failsafe when the link is back]
-  L -.-> WD[Hung MCU: watchdog resets, relays OFF at boot]
+  L -.-> WD[Program hung for 2 s: watchdog switches<br/>relays OFF and restarts the firmware]
 ```
 
 ### Safety rules
 
-1. All relays off at power-up and after every reset; the 2 s watchdog is enabled.
+1. All relays off at power-up and after every restart; a 2 s [watchdog](#watchdog) is enabled.
 2. No valid frame for 3 s -> all relays off.
 3. Every "on" needs a time limit (`ttl`, 1..7200 s) and switches off by itself.
 4. Silent until it has heard the ESP32 (so flashing the ESP32 over the shared USB lines is not disturbed).
 
-> **Watchdog warning for the stock bootloader.** ATmegaBOOT never switches the watchdog off. After a watchdog reset the chip keeps being reset inside the bootloader:
-> the relays stay off, but the controller does not come back until its **power is removed** (the reset button is not enough).
-> For machines in the field, burn Optiboot once with an ISP programmer (for example from [MiniCore](https://github.com/MCUdude/MiniCore)), then flash this firmware as usual:
-> the browser flasher finds its speed by itself, and for PlatformIO set `upload_speed` to match.
-> This follows from the ATmega328P datasheet and the bootloader's code; it has not been reproduced on a board here.
+### Watchdog
+
+If the main loop stops for 2 s, the watchdog interrupt switches all relays off and restarts the firmware. The kiosk sees the uptime drop, says hello again (the reply says `rst: iwdg`) and re-sends the relays of a running cycle.
+
+The restart is a jump to the start of the firmware, not a chip reset, on purpose: the stock bootloader (ATmegaBOOT) never switches the watchdog off, so after a watchdog reset the chip keeps being reset inside it until the power is removed.
+
+One case still ends in a chip reset: a hang with interrupts disabled. The interrupt cannot run, so the hardware resets the chip 2 s later and the relays drop. With the stock bootloader the controller then stays down until its **power is removed** (the reset button is not enough).
+Optiboot, burned once with an ISP programmer (for example from [MiniCore](https://github.com/MCUdude/MiniCore)), recovers from this case too.
+
+The restart was checked on a simulated ATmega328P with the stock bootloader, not yet on a board. The simulator cannot produce the reset of the interrupts-disabled case; that part rests on the datasheet.
 
 ## Communication with the ESP32
 

@@ -38,7 +38,7 @@ node --test web-flasher/test/avr-flash.test.mjs    # uploader against a fake ser
 | Symptom | Check |
 |---|---|
 | No serial port in the list | Use a data cable (not charge-only); install the driver of your USB chip (CH340, CP210x or FTDI). Close serial monitors. |
-| *No bootloader answered* | TXO to the adapter's RX and RXI to its TX, GND connected, the kiosk wire off RXI. Without a DTR wire, press reset when the page asks. A controller stuck after a [watchdog reset](../promini-relay/README.md#safety-rules) needs its power removed first. |
+| *No bootloader answered* | TXO to the adapter's RX and RXI to its TX, GND connected, the kiosk wire off RXI. Without a DTR wire, press reset when the page asks. A controller stuck after a [watchdog reset](../promini-relay/README.md#watchdog) needs its power removed first. |
 | Written, but *the driver does not answer* | Is it really the 3.3 V / 8 MHz Pro Mini? A 5 V / 16 MHz board accepts the upload, then runs this firmware twice as fast and talks at the wrong speed. |
 | All relays click on at power-up | You flashed the other relay board type. Flash again with the other choice. |
 

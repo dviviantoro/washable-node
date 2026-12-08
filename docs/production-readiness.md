@@ -10,7 +10,7 @@ Status: **fixed** = in the code and built/tested here; **open** = needs a decisi
 | Controller | All relays off at power-up and after every reset (pins are driven before anything else) | `promini-relay/src/main.cpp` | fixed (already) |
 | Controller | Every `on` needs a `ttl` (max 2 h) and switches itself off | `ctrl_core.h` | fixed (already), host-tested |
 | Controller | No valid frame for 3 s -> all relays off (failsafe) | `ctrl_core.h` | fixed (already), host-tested |
-| Controller | Watchdog (2 s): a hung MCU resets and relays drop | `main.cpp` | fixed (already); coming back afterwards is **open** (item 7) |
+| Controller | Watchdog (2 s): a hung program drops the relays and restarts, without a chip reset | `main.cpp` | **fixed now**, simulator-tested only (item 7) |
 | Controller | Reports why it restarted (`rst`: power / pin / iwdg / other) in the hello reply | `ctrl_core.h`, `relay_link.cpp` | **fixed now**, logged by the kiosk |
 | ESP32 | A cycle keeps the relays alive itself: re-asserts the wanted channels every 5 s with a 20 s `ttl` | `main.cpp` (`jobsTick`) | **fixed now** |
 | ESP32 | Cycle time only counts while the controller confirms the relays are on (link lost / controller reset = cycle pauses, resumes when the link is back) | `main.cpp` | **fixed now** |
@@ -39,7 +39,7 @@ Status: **fixed** = in the code and built/tested here; **open** = needs a decisi
 4. **Real time and logging.** Cycles are not logged. Add a persistent cycle log (start, program, price, result) and report it to the backend; NTP time is already available for timestamps.
 5. **Fleet monitoring.** Report heartbeat, firmware versions, controller resets (`rst`) and free heap to the server so failures are noticed remotely.
 6. **Field soak test.** Run 72 h with demo mode off and a dummy load, pull the power during a cycle, unplug the controller during a cycle, and confirm: relays off within 3 s, cycle resumes with the right time, no stuck "paused" state.
-7. **Controller bootloader.** The stock 3.3 V Pro Mini bootloader (ATmegaBOOT) leaves the watchdog running after a watchdog reset, so a controller that hung once stays in a reset loop until its power is removed. Relays stay off and the kiosk stops taking payments, but the machine is out of service until someone cycles the power. Burn Optiboot on field units (see [the controller README](../promini-relay/README.md#safety-rules)).
+7. **Controller watchdog on hardware.** The restart works with the stock bootloader, but has only run on a simulated ATmega328P. A hang with interrupts disabled still ends in a chip reset, which the stock bootloader (ATmegaBOOT) never gets out of: relays off, machine out of service until the power is cycled. Optiboot removes that case (see [the controller README](../promini-relay/README.md#watchdog)).
 
 ## How the cycle/relay logic behaves now
 
