@@ -1,13 +1,13 @@
 // node --test web-flasher/test/avr-flash.test.mjs        (no dependencies, no hardware)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseHex, crc16, frame, flashAvr, checkController, FlashError, PAGE_SIZE } from '../avr-flash.js';
+import { parseHex, crc16, frame, flashAvr, checkController, checkClock, FlashError, PAGE_SIZE } from '../avr-flash.js';
 import { FakePort } from './fake-port.mjs';
 
 // A stand-in Pro Mini: bootloader for a short time after a DTR reset, then the relay driver firmware.
 class FakeBoard {
   constructor(options = {}) {
-    Object.assign(this, { bootBaud: 57600, signature: [0x1e, 0x95, 0x0f], corruptAt: -1, bootloader: true, answersHello: true }, options);
+    Object.assign(this, { bootBaud: 57600, appBaud: 57600, signature: [0x1e, 0x95, 0x0f], corruptAt: -1, bootloader: true, answersHello: true }, options);
     this.flash = new Uint8Array(32768).fill(0xff);
     this.pageWrites = 0;
     this.resets = 0;
@@ -55,7 +55,7 @@ class FakeBoard {
   }
 
   firmware(bytes, baud, port) {
-    if (!this.answersHello || baud !== 57600) return;
+    if (!this.answersHello || baud !== this.appBaud) return;
     this.line += new TextDecoder().decode(bytes);
     const lines = this.line.split('\n');
     this.line = lines.pop();
@@ -151,4 +151,27 @@ test('asks the flashed driver who it is', async () => {
 test('reports a silent driver', async () => {
   const port = new FakePort(new FakeBoard({ answersHello: false }));
   assert.equal(await checkController(port, { bootWait: 700, tries: 2 }), null);
+});
+
+test('confirms a build that matches the board', async () => {
+  const port = new FakePort(new FakeBoard());
+  const check = await checkClock(port, 16, { bootWait: 700, tries: 1 });
+  assert.equal(check.mhz, 16);
+  assert.equal(check.answer.fw, '0.2.0');
+  assert.deepEqual(port.opened, [57600]);
+});
+
+test('says when the build was for the other frequency', async () => {
+  for (const [built, real, appBaud] of [[8, 16, 115200], [16, 8, 28800]]) {
+    const port = new FakePort(new FakeBoard({ appBaud }));
+    const check = await checkClock(port, built, { bootWait: 700, tries: 1 });
+    assert.equal(check.mhz, real);
+    assert.equal(check.answer.fw, '0.2.0');
+    assert.deepEqual(port.opened, [57600, appBaud]);
+  }
+});
+
+test('stays unsure about a board that answers at neither speed', async () => {
+  const port = new FakePort(new FakeBoard({ answersHello: false }));
+  assert.deepEqual(await checkClock(port, 8, { bootWait: 700, tries: 1 }), { answer: null, mhz: null });
 });

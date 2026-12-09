@@ -7,7 +7,14 @@ Part of the [washable monorepo](../README.md).
 | Board | How the page writes it |
 |---|---|
 | Kiosk, ESP32-3248S035 | [ESP Web Tools](https://esphome.github.io/esp-web-tools/): bootloader, partition table, `boot_app0` and the firmware at `0x1000`, `0x8000`, `0xe000`, `0x10000`. The settings area (`0x9000`-`0xDFFF`) is only touched if *Erase device* is ticked. |
-| Relay controller, Pro Mini 3.3 V / 8 MHz | `avr-flash.js` talks to the serial bootloader (57600, then 38400 and 115200 baud), checks the chip is an ATmega328P, writes, reads everything back, then asks the firmware for its version. |
+| Relay controller, Pro Mini (8 or 16 MHz) | `avr-flash.js` talks to the serial bootloader (57600, then 38400 and 115200 baud), checks the chip is an ATmega328P, writes, reads everything back, then asks the firmware for its version. |
+
+## Choose the relay driver's board
+
+Before *Flash relay driver* can be pressed, choose the board's **frequency** (marked on its crystal) and **voltage** (usually printed on the back).
+
+- The frequency picks the firmware, `promini/relay-8mhz.hex` or `relay-16mhz.hex`. If it was wrong, the page finds the driver at the other speed, changes the setting and asks you to flash again.
+- The voltage changes only what the page tells you to connect: the adapter's voltage, and for a 5 V board the [two resistors](../promini-relay/README.md#the-board) that protect the kiosk.
 
 ## Test the relays
 
@@ -53,7 +60,8 @@ The uploader is tested against a fake bootloader; the relay tester against the c
 |---|---|
 | No serial port in the list | Use a data cable (not charge-only); install the driver of your USB chip (CH340, CP210x or FTDI). Close serial monitors. |
 | *No bootloader answered* | TXO to the adapter's RX and RXI to its TX, GND connected, the kiosk wire off RXI. Without a DTR wire, press reset when the page asks. A controller stuck after a [watchdog reset](../promini-relay/README.md#watchdog) needs its power removed first. |
-| Written, but *the driver does not answer* | Is it really the 3.3 V / 8 MHz Pro Mini? A 5 V / 16 MHz board accepts the upload, then runs this firmware twice as fast and talks at the wrong speed. |
+| *This board runs at ... MHz* | The other frequency was chosen. The page has corrected the setting: press Flash again. |
+| Written, but *the driver does not answer* | It was silent at both speeds. Unplug the adapter, plug it in again and flash once more; check that nothing else is wired to D0 or D1. |
 
 ## Files
 

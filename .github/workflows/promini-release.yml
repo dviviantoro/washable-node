@@ -1,5 +1,5 @@
 name: promini-release
-# Push a tag like relay-v0.2.0 -> builds promini-relay and attaches promini-relay-0.2.0.hex to a GitHub release.
+# Push a tag like relay-v0.2.0 -> builds promini-relay and attaches the 8 MHz and 16 MHz .hex files to a GitHub release.
 # --latest=false: this must never become the repo's "latest" release (the kiosks' OTA URL resolves to the latest kiosk release).
 on:
   push:
@@ -14,11 +14,11 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install platformio
-      - run: pio run -d promini-relay
+      - run: pio run -d promini-relay -e promini_8mhz -e promini_16mhz
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           VER="${GITHUB_REF_NAME#relay-v}"
-          cp promini-relay/.pio/build/promini_3v3_8mhz/firmware.hex "promini-relay-${VER}.hex"
-          gh release create "$GITHUB_REF_NAME" "promini-relay-${VER}.hex" --generate-notes --latest=false
+          for clock in 8mhz 16mhz; do cp "promini-relay/.pio/build/promini_${clock}/firmware.hex" "promini-relay-${VER}-${clock}.hex"; done
+          gh release create "$GITHUB_REF_NAME" promini-relay-${VER}-*.hex --generate-notes --latest=false

@@ -1,17 +1,17 @@
 # Relay link protocol (ESP32 <-> Arduino Pro Mini)
 
-The kiosk (ESP32) drives the relay controller (Arduino Pro Mini 3.3 V / 8 MHz, ATmega328P, 4 relays: 1-2 wash, 3-4 dry, and two power meters) over a serial link
+The kiosk (ESP32) drives the relay controller (Arduino Pro Mini, ATmega328P at 8 or 16 MHz, 4 relays: 1-2 wash, 3-4 dry, and two power meters) over a serial link
 with one JSON object per line. The ESP32 decides *what* to switch; the controller enforces the safety rules.
 
 ## Wiring
 
-| ESP32-3248S035 | Arduino Pro Mini 3.3 V / 8 MHz |
+| ESP32-3248S035 | Arduino Pro Mini |
 |---|---|
 | GPIO1 (TX0) | D0 (RXI) |
 | GPIO3 (RX0) | D1 (TXO) |
 | GND | GND |
 
-57600 8N1 (`RELAY_LINK_BAUD` in `shared/relay_proto/relay_proto.h`), 3.3 V logic on both sides. 57600 because the 8 MHz Pro Mini is 2.1 % off at that speed but 3.5 % off at 115200; the ESP32 console shares the wires, so its serial monitor uses 57600 too. GPIO1/GPIO3 are also the USB console of the ESP32, so:
+57600 8N1 (`RELAY_LINK_BAUD` in `shared/relay_proto/relay_proto.h`), The ESP32 side is 3.3 V: a 5 V Pro Mini needs a [divider on D1](../promini-relay/README.md#the-board). 57600 because the 8 MHz Pro Mini is 2.1 % off at that speed but 3.5 % off at 115200; the ESP32 console shares the wires, so its serial monitor uses 57600 too. GPIO1/GPIO3 are also the USB console of the ESP32, so:
 
 - The ESP32's normal log text goes down the same wire. The controller ignores every line that is not a `{...}*CRC` frame.
 - ESP32 serial debug keys are typed as lines starting with `#` (e.g. `#h` + Enter) so they cannot be confused with frames.
@@ -92,7 +92,7 @@ Two PZEM-014 / PZEM-016 on one RS485 line, Modbus-RTU, 9600 8N1: washer at addre
 - `python3 promini-relay/test/test_controller.py` - relay controller protocol core on the host (handshake, ttl, failsafe, error cases, silence rules).
 - `tests/run_host_tests.sh` - runs the controller test above and `tests/integration/link_test.cpp`: the real ESP32 link code against the real controller core, with lost frames, a silent link, a frozen ESP32 and a controller reboot.
 - `tools/relay_sim.py` - pretends to be the relay controller on a serial port (e.g. over the ESP32 USB cable) to test the ESP32 firmware before the real board is wired.
-- Build the controller firmware: `cd promini-relay && pio run` (upload through a 3.3 V FTDI adapter: `pio run -t upload`).
+- Build the controller firmware: `cd promini-relay && pio run` (upload through a USB-serial adapter at the board's voltage: `pio run -t upload`).
 
 ## Health check (both directions)
 

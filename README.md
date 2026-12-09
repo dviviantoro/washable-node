@@ -22,7 +22,7 @@ washable.code-workspace   VS Code multi-root workspace (one PlatformIO project p
 ```
  ┌─────────────────────┐ UART0 57600, JSON lines + CRC16  ┌──────────────────────────┐
  │  ESP32-3248S035     │ GPIO1 TX ──────────────────> D0  │  Arduino Pro Mini        │── 4 relays: 1-2 wash, 3-4 dry
- │  kiosk (esp32-kiosk)│ GPIO3 RX <────────────────── D1  │  3.3 V / 8 MHz           │── RS485: 2 PZEM power meters
+ │  kiosk (esp32-kiosk)│ GPIO3 RX <────────────────── D1  │  8 or 16 MHz             │── RS485: 2 PZEM power meters
  └─────────────────────┘                                  └──────────────────────────┘
 ```
 
@@ -39,7 +39,7 @@ All pages, wiring and flows: [esp32-kiosk/README.md](esp32-kiosk/README.md) (kio
 | Board | You need | On the page |
 |---|---|---|
 | Kiosk (ESP32-3248S035) | USB data cable | *Install kiosk firmware*. Leave *Erase device* unticked to keep Wi-Fi, PIN and settings. |
-| Relay controller (Pro Mini 3.3 V / 8 MHz) | 3.3 V USB-serial adapter on the 6-pin header | *Flash relay driver* |
+| Relay controller (Pro Mini) | USB-serial adapter on the 6-pin header, at the board's voltage | Choose frequency and voltage, then *Flash relay driver* |
 
 After flashing, the relay controller's card can also [switch each relay](web-flasher/README.md#test-the-relays) to check the wiring.
 
@@ -54,8 +54,8 @@ pio run -d esp32-kiosk                  # build
 pio run -d esp32-kiosk -t upload        # flash over USB
 
 # relay controller firmware
-pio run -d promini-relay                 # build
-pio run -d promini-relay -t upload       # upload through a 3.3 V FTDI adapter
+pio run -d promini-relay                 # build (16 MHz; add -e promini_8mhz for an 8 MHz board)
+pio run -d promini-relay -t upload       # upload through a USB-serial adapter at the board's voltage
 
 # tests (no hardware needed)
 ./tests/run_host_tests.sh               # relay controller core + ESP32 link

@@ -1,14 +1,22 @@
 # washable - relay controller (Arduino Pro Mini)
 
-Firmware for an **Arduino Pro Mini 3.3 V / 8 MHz** (ATmega328P, 32 KB flash, 2 KB RAM) that switches 4 relays for the washable kiosk
+Firmware for an **Arduino Pro Mini** (ATmega328P, 8 or 16 MHz, 32 KB flash, 2 KB RAM) that switches 4 relays for the washable kiosk
 (1-2 wash machine, 3-4 dryer) and reads two power meters over RS485. It talks JSON lines to the kiosk ESP32 over the hardware UART and enforces the safety rules itself.
 Part of the [washable monorepo](../README.md); protocol: [../docs/relay-protocol.md](../docs/relay-protocol.md).
 
 ## The board
 
-Use the **3.3 V / 8 MHz** Pro Mini, so its serial pins talk to the ESP32 directly. The **5 V / 16 MHz** version would need a level shifter on its TX line.
-There is no USB port on the Pro Mini: flash it through a **3.3 V FTDI / USB-serial adapter** on the 6-pin header, [from the browser](https://dviviantoro.github.io/washable-node/) or with PlatformIO (see [Build and flash](#build-and-flash)).
-The 3.3 V board normally ships with the old Arduino bootloader (ATmegaBOOT, 57600 baud). Flashing and the [watchdog](#watchdog) work with it and with Optiboot, so no ISP programmer is needed.
+| Board | Build | Wire to the ESP32 | USB-serial adapter |
+|---|---|---|---|
+| 3.3 V / 8 MHz | `promini_8mhz` | directly | 3.3 V |
+| 5 V / 16 MHz | `promini_16mhz` (default) | **through a divider on TXO** | 5 V |
+
+- The firmware depends only on the **frequency**, marked on the crystal. With the wrong build the board runs, but talks at 115200 or 28800 baud instead of 57600; the browser flasher notices and says so.
+- **5 V board:** the ESP32 cannot take 5 V. Put **1 kΩ between D1 (TXO) and ESP32 GPIO3, and 2 kΩ from GPIO3 to GND**. The other direction (ESP32 TX to RXI) needs nothing.
+- **16 MHz on 3.3 V** is outside the chip's rating (about 13 MHz at 3.3 V). It runs on the bench; do not rely on it in a machine.
+
+There is no USB port on the Pro Mini: flash it through an **FTDI / USB-serial adapter** on the 6-pin header, [from the browser](https://dviviantoro.github.io/washable-node/) or with PlatformIO (see [Build and flash](#build-and-flash)).
+The Pro Mini normally ships with the old Arduino bootloader (ATmegaBOOT, 57600 baud). Flashing and the [watchdog](#watchdog) work with it and with Optiboot, so no ISP programmer is needed.
 
 ### Pins used by this firmware
 
@@ -23,12 +31,12 @@ The 3.3 V board normally ships with the old Arduino bootloader (ATmegaBOOT, 5760
 | RS485 receive | D8 | RS485 module, data out (to the Pro Mini) |
 | RS485 send | D9 | RS485 module, data in (from the Pro Mini) |
 | UART RX (RXI) | D0 | ESP32 GPIO1 (TX0) |
-| UART TX (TXO) | D1 | ESP32 GPIO3 (RX0) |
-| Power | RAW (5 V in) or VCC (3.3 V), GND | shared 5 V supply and common ground |
-| Programming | FTDI header (DTR, RXI, TXO, VCC, GND) | 3.3 V USB-serial adapter |
+| UART TX (TXO) | D1 | ESP32 GPIO3 (RX0); divider on a 5 V board |
+| Power | RAW (5 V in), GND | shared 5 V supply and common ground |
+| Programming | FTDI header (DTR, RXI, TXO, VCC, GND) | USB-serial adapter at the board's voltage |
 
 D2-D5, D10-D13 and A2-A3 are left free (D10 has no PWM: the RS485 port uses Timer1). The relay mapping is one array, `RELAY_PIN`, in `src/main.cpp`.
-**Serial link: 57600 8N1, 3.3 V logic** (`RELAY_LINK_BAUD` in `shared/relay_proto/relay_proto.h`, used by both boards). 115200 would be 3.5 % off on an 8 MHz AVR, 57600 only 2.1 %.
+**Serial link: 57600 8N1** (`RELAY_LINK_BAUD` in `shared/relay_proto/relay_proto.h`, used by both boards). 115200 would be 3.5 % off on an 8 MHz AVR, 57600 only 2.1 %.
 The ESP32 console shares these wires, so its serial monitor runs at 57600 as well.
 **Check the pins against your board's silkscreen before connecting loads.**
 
@@ -41,7 +49,7 @@ The ESP32 console shares these wires, so its serial monitor runs at 57600 as wel
 
 Two **PZEM-014** (10 A, direct) or **PZEM-016** (100 A, clamp coil) AC meters share one RS485 line: the washer's at Modbus address **1**, the dryer's at **2**, 9600 8N1. The controller reads one every 500 ms and passes the readings to the kiosk when asked.
 
-- **RS485 module:** one that switches direction by itself (no DE/RE pins). Power it from the Pro Mini's **VCC (3.3 V)**, because D8 must never see more than 3.3 V. A module that only works at 5 V needs a voltage divider before D8.
+- **RS485 module:** one that switches direction by itself (no DE/RE pins). Power it from the Pro Mini's **VCC**, so D8 never sees more than the board's own voltage. On a 3.3 V board, a module that only works at 5 V needs a voltage divider before D8.
 - Module names for the data pins differ (TXD may mean "to your TXD" or "my output"). D8 receives and D9 sends; if no meter answers, try swapping the two wires.
 - **Meter side:** A to A, B to B (and GND). Each meter powers its own RS485 side from the mains and puts 5 V on that connector: leave the 5 V pin open.
 - Wire a meter's L/N **before** the relay. A meter powered through the relay only answers while the relay is closed.
@@ -135,20 +143,21 @@ The kiosk side is `esp32-kiosk/src/relay_link.cpp`; the **Tes relay** page in th
 
 ## Build and flash
 
-Connect the adapter (**3.3 V!**) to the FTDI header: GND to GND, 3V3 to VCC, its RX to TXO, its TX to RXI, DTR to DTR. DTR resets the board into the bootloader; without that wire, press the reset button as the upload starts.
+Set the adapter to the board's voltage and connect it to the FTDI header: GND to GND, its 3V3 or 5V to VCC, its RX to TXO, its TX to RXI, DTR to DTR. DTR resets the board into the bootloader; without that wire, press the reset button as the upload starts.
 Switch the 5 V supply off and unplug the ESP32 TX wire from RXI first.
 
-**From the browser:** open the [firmware flasher](https://dviviantoro.github.io/washable-node/), and press *Flash relay driver*. It writes the firmware, reads it back and asks the controller for its version.
+**From the browser:** open the [firmware flasher](https://dviviantoro.github.io/washable-node/), choose the board's frequency and voltage, and press *Flash relay driver*. It writes the firmware, reads it back and asks the controller for its version.
 The same card can then [switch each relay](../web-flasher/README.md#test-the-relays) to check the wiring, without the kiosk.
 
 **With PlatformIO:**
 
 ```bash
-pio run                # build (about 12 KB flash, 1.2 KB RAM)
-pio run -t upload      # set upload_port if there is more than one serial port
+pio run                              # build for 16 MHz, the default (about 12 KB flash, 1.2 KB RAM)
+pio run -t upload                    # set upload_port if there is more than one serial port
+pio run -e promini_8mhz -t upload    # the same for an 8 MHz board
 ```
 
-`pio run` also writes `.pio/build/promini_3v3_8mhz/firmware.hex`, which is the file the release workflow attaches. The build downloads one library, [AltSoftSerial](https://github.com/PaulStoffregen/AltSoftSerial), for the RS485 port.
+The build also writes `.pio/build/<environment>/firmware.hex`; the release workflow attaches both frequencies. The build downloads one library, [AltSoftSerial](https://github.com/PaulStoffregen/AltSoftSerial), for the RS485 port.
 
 RAM is the tight resource (2 KB): every message is built in one shared 176-byte buffer, the receive line buffer is 160 bytes, and the message texts stay in flash (`CTRL_PRINTF` in `ctrl_core.h`). Use that macro for new messages: a plain string literal costs RAM. Static usage is about 1.2 KB, and the stack peaked at 164 bytes in a simulator run.
 
@@ -161,7 +170,7 @@ The AVR-specific parts (`main.cpp`: pins, RS485 port, watchdog, reset cause) hav
 ## Layout
 
 ```
-platformio.ini      build for the Pro Mini 3.3 V / 8 MHz
+platformio.ini      builds for the 8 MHz and 16 MHz Pro Mini
 src/ctrl_core.h     protocol + safety logic (hardware independent, host-tested)
 src/pzem.h          the two power meters, Modbus-RTU (hardware independent, host-tested)
 src/main.cpp        UART, RS485 port, relay pins, watchdog, reset cause, main loop

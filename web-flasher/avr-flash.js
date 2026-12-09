@@ -1,10 +1,10 @@
 // Flashes an Arduino Pro Mini (ATmega328P) through its serial bootloader, from the browser (Web Serial).
-// The bootloader speaks a subset of STK500v1: the stock 3.3 V / 8 MHz one (ATmegaBOOT) and Optiboot both work.
+// The bootloader speaks a subset of STK500v1: the stock Pro Mini one (ATmegaBOOT, 8 or 16 MHz) and Optiboot both work.
 // No page code here, so it also runs under `node --test` (test/avr-flash.test.mjs).
 
 export const PAGE_SIZE = 128;                      // ATmega328P flash page, bytes
 export const MAX_SIZE = 30720;                     // 32 KB minus the 2 KB of the stock bootloader
-export const BAUDS = [57600, 38400, 115200];       // stock 8 MHz bootloader first, then other common builds
+export const BAUDS = [57600, 38400, 115200];       // stock Pro Mini bootloader first, then other common builds
 export const LINK_BAUD = 57600;                    // RELAY_LINK_BAUD in shared/relay_proto/relay_proto.h
 
 const STK = { OK: 0x10, INSYNC: 0x14, EOP: 0x20, SYNC: 0x30, ENTER: 0x50, LEAVE: 0x51, ADDRESS: 0x55, PROG: 0x64, READ: 0x74, SIGNATURE: 0x75 };
@@ -236,4 +236,15 @@ export async function checkController(port, { baud = LINK_BAUD, bootWait = 2500,
   } finally {
     await link.close();
   }
+}
+
+// Asks the flashed driver who it is, and finds out whether the build matched the board: with the build for the other
+// crystal the driver still runs, but its serial port is twice (or half) as fast.
+// Resolves with {answer, mhz: the board's frequency}, or {answer: null, mhz: null} if it stays silent at both speeds.
+export async function checkClock(port, mhz, options = {}) {
+  let answer = await checkController(port, options);
+  if (answer) return { answer, mhz };
+  const other = mhz === 8 ? 16 : 8;
+  answer = await checkController(port, { ...options, baud: (LINK_BAUD * other) / mhz });
+  return { answer, mhz: answer ? other : null };
 }

@@ -37,4 +37,4 @@ jobs:
           path: ~/.platformio
           key: pio-promini-${{ hashFiles('promini-relay/platformio.ini') }}
       - run: pip install platformio
-      - run: pio run -d promini-relay
+      - run: pio run -d promini-relay -e promini_8mhz -e promini_16mhz

@@ -80,6 +80,23 @@ h2 { font: 600 34px/1.15 var(--display); }
 .emblem { width: 62px; flex: none; fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linecap: round; }
 .emblem circle { stroke: var(--ring); stroke-width: 3; }
 
+.setup { margin-top: 22px; padding: 0; border: 0; min-width: 0; }
+.setup legend { padding: 0; font: 600 22px var(--display); }
+.choice { display: grid; grid-template-columns: 92px 1fr 1fr; gap: 8px; align-items: center; margin-top: 10px; }
+.choice > span { color: var(--light); font-size: 14px; }
+.choice label { position: relative; }
+.choice input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.choice label span {
+  display: block; padding: 8px; border: 1.5px solid var(--ring); border-radius: 999px; background: var(--navy);
+  font: 600 16px var(--display); text-align: center; pointer-events: none;
+}
+.choice input:hover:not(:disabled) + span { border-color: var(--accent); }
+.choice input:checked + span { background: var(--accent); border-color: var(--accent); color: var(--navy); }
+.choice input:focus-visible + span { outline: 3px solid var(--light); outline-offset: 2px; }
+.choice input:disabled { cursor: not-allowed; }
+.choice input:disabled + span { opacity: .55; }
+.board > .alert { margin-top: 12px; font-size: 14px; }
+
 .steps { list-style: none; padding: 0; margin-block: 22px; counter-reset: step; }
 .steps > li { position: relative; padding-left: 44px; margin-top: 16px; counter-increment: step; }
 .steps > li::before {

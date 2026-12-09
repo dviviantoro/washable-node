@@ -34,7 +34,7 @@ def wire(pts, col, w=3):
 def promini():
     W, H = 760, 680
     s = [head(W, H)]
-    s.append(txt(W / 2, 34, "Arduino Pro Mini (3.3 V / 8 MHz) - pins used by washable", "t", "middle"))
+    s.append(txt(W / 2, 34, "Arduino Pro Mini - pins used by washable", "t", "middle"))
     s.append(txt(W / 2, 54, "schematic, top view (ATmega328P). Pin order differs between clones: check the silkscreen of your board before wiring.", "s", "middle"))
     bx, by, bw, bh = 290, 150, 180, 470
     s.append(box(bx, by, bw, bh, "#0B1A33", "#2B73B0", 14))
@@ -44,7 +44,7 @@ def promini():
         x = bx + 28 + i * 25
         s.append(f'<circle cx="{x}" cy="{by - 20}" r="4.5" fill="#E8C468"/>')
         s.append(txt(x, by - 44, n, "s", "middle"))
-    s.append(txt(bx + bw / 2, by - 62, "FTDI header: 3.3 V USB-serial adapter (upload)", "s", "middle", PUR))
+    s.append(txt(bx + bw / 2, by - 62, "FTDI header: USB-serial adapter (upload)", "s", "middle", PUR))
     # chip + button
     s.append(box(bx + 62, by + 150, 56, 70, "#222B3F", "#566", 4))
     s.append(txt(bx + 90, by + 190, "ATmega", "s", "middle"))
@@ -55,7 +55,7 @@ def promini():
     left = [("TXO", "D1 (TX) -> ESP32 GPIO3 (RX)", TEAL), ("RXI", "D0 (RX) <- ESP32 GPIO1 (TX)", TEAL), ("RST", "reset", GREY), ("GND", "GND (common: ESP32, relay board, RS485)", "#999"),
             ("D2", "", GREY), ("D3", "", GREY), ("D4", "", GREY), ("D5", "", GREY),
             ("D6", "relay 4 (dry)", ORANGE), ("D7", "relay 3 (dry)", ORANGE), ("D8", "RS485 receive", MINT), ("D9", "RS485 send", MINT)]
-    right = [("RAW", "5 V in (shared with ESP32 VIN)", RED), ("GND", "GND", "#999"), ("RST", "reset", GREY), ("VCC", "3.3 V out (RS485 module)", RED),
+    right = [("RAW", "5 V in (shared with ESP32 VIN)", RED), ("GND", "GND", "#999"), ("RST", "reset", GREY), ("VCC", "VCC out (RS485 module)", RED),
              ("A3", "", GREY), ("A2", "", GREY), ("A1", "relay 2 (wash)", BLUE), ("A0", "relay 1 (wash)", BLUE),
              ("D13", "on-board LED (free)", GREY), ("D12", "", GREY), ("D11", "", GREY), ("D10", "", GREY)]
     for i, (n, d, c) in enumerate(left):
@@ -77,10 +77,10 @@ def promini():
 
 # ------------------------------------------------------------------ system wiring
 def wiring():
-    W, H = 1100, 800
+    W, H = 1100, 816
     s = [head(W, H)]
     s.append(txt(W / 2, 34, "washable - system wiring", "t", "middle"))
-    s.append(txt(W / 2, 54, "3.3 V serial between the boards, one common ground, one shared 5 V supply", "s", "middle"))
+    s.append(txt(W / 2, 54, "serial between the boards, one common ground, one shared 5 V supply", "s", "middle"))
     # ESP32
     ex, ey, ew, eh = 40, 110, 260, 330
     s.append(box(ex, ey, ew, eh, "#10244A", "#3F6AA8"))
@@ -100,7 +100,7 @@ def wiring():
     # Arduino Pro Mini
     sx, sy, sw, sh = 440, 110, 220, 330
     s.append(box(sx, sy, sw, sh, "#10244A", "#3F6AA8"))
-    s.append(txt(sx + sw / 2, sy + 28, "Arduino Pro Mini 3.3 V / 8 MHz", "b", "middle"))
+    s.append(txt(sx + sw / 2, sy + 28, "Arduino Pro Mini", "b", "middle"))
     s.append(txt(sx + sw / 2, sy + 46, "relay controller", "s", "middle"))
     sp = [("D0 (RXI)", TEAL), ("D1 (TXO)", TEAL), ("GND", "#999"), ("RAW", RED)]
     for i, (n, c) in enumerate(sp):
@@ -114,7 +114,7 @@ def wiring():
     for i, (n, c) in enumerate(bottom):
         x = sx + 35 + i * 50
         s.append(f'<circle cx="{x}" cy="{sy + sh}" r="7" fill="{c}"/>'); s.append(txt(x, sy + sh - 14, n, "b", "middle"))
-    s.append(txt(sx + sw / 2, sy + 290, "FTDI header: upload (3.3 V)", "s", "middle", PUR))
+    s.append(txt(sx + sw / 2, sy + 290, "FTDI header: upload", "s", "middle", PUR))
     # relay board
     rx, ry, rw, rh = 800, 110, 260, 330
     s.append(box(rx, ry, rw, rh, "#10244A", "#3F6AA8"))
@@ -145,7 +145,7 @@ def wiring():
     s.append(box(mx, my, mw, mh, "#10244A", "#3F6AA8"))
     s.append(txt(mx + mw / 2, my + 44, "RS485 module", "b", "middle"))
     s.append(txt(mx + mw / 2, my + 62, "switches direction by itself", "s", "middle"))
-    s.append(txt(mx + mw / 2, my + 78, "powered from 3.3 V", "s", "middle"))
+    s.append(txt(mx + mw / 2, my + 78, "powered from VCC", "s", "middle"))
     s.append(txt(mx + mw - 12, my + 99, "A   B", "b", "end"))
     for k, (name, addr, c) in enumerate([("washer", 1, BLUE), ("dryer", 2, ORANGE)]):
         y = 478 + k * 82
@@ -155,11 +155,12 @@ def wiring():
         s.append(wire([(mx + mw, 560), (730, 560), (730, y + 33), (800, y + 33)], MINT))
     s.append(txt(742, 556, "A, B", "s", "start", MINT))
     # power rail
-    s.append(box(40, 660, 1020, 116, "#0B1A33", "#2B73B0"))
+    s.append(box(40, 660, 1020, 132, "#0B1A33", "#2B73B0"))
     s.append(txt(60, 686, "Power and safety", "b"))
     notes = ["5 V supply (>= 2 A): ESP32 VIN, Pro Mini RAW and relay board VCC share it; all grounds connected.",
              "Mains wiring (relay contacts, meters) is work for a qualified person: fuses, and a hardware emergency stop that does not rely on software.",
-             "D8 must never see more than 3.3 V: power the RS485 module from the Pro Mini's VCC. Each meter powers its own RS485 side: leave its 5 V pin open.",
+             "Power the RS485 module from the Pro Mini's VCC. Each meter powers its own RS485 side: leave its 5 V pin open.",
+             "A 5 V Pro Mini needs a divider on D1 (TXO): 1 kOhm to the ESP32's RX0, 2 kOhm from RX0 to GND. The ESP32 cannot take 5 V.",
              "Wire a meter's L/N before the relay, so it stays powered and keeps answering while the relay is open.",
              "Unplug the ESP32 TX wire while uploading to the Pro Mini over FTDI, and the Pro Mini TX wire while flashing the ESP32 over USB (shared UART)."]
     for i, n in enumerate(notes):

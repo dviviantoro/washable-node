@@ -1,11 +1,11 @@
 /*
- * washable relay controller - Arduino Pro Mini (ATmega328P, 3.3 V / 8 MHz)
+ * washable relay controller - Arduino Pro Mini (ATmega328P, 8 or 16 MHz)
  *
  * Talks JSON lines to the kiosk (ESP32) on the hardware UART (D0 RX, D1 TX, RELAY_LINK_BAUD 8N1), drives 4 relays
  * (1+2 = washer, 3+4 = dryer; the roles are decided by the ESP32) and reads two PZEM-014/016 power meters over RS485.
  * Protocol: docs/relay-protocol.md. Logic: src/ctrl_core.h and src/pzem.h (both host-tested).
  *
- * Wiring: ESP32 GPIO1 (TX0) -> D0 (RXI), ESP32 GPIO3 (RX0) <- D1 (TXO), common GND, both 3.3 V.
+ * Wiring: ESP32 GPIO1 (TX0) -> D0 (RXI), ESP32 GPIO3 (RX0) <- D1 (TXO), common GND. A 5 V board needs a divider on TXO.
  *         relay 1 = A0, relay 2 = A1, relay 3 = D7, relay 4 = D6 (HIGH closes the relay)
  *         RS485 module: D8 receives, D9 sends; the module switches direction by itself.
  *

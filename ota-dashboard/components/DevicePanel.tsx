@@ -17,7 +17,7 @@ interface NodeDef { id: Id; x: number; y: number; w: number; h: number; tone: To
 const NODES: NodeDef[] = [
   { id: "display", x: 16, y: 148, w: 150, h: 88, tone: "ui", title: "Touch display", lines: ["3.5″ · 320 × 480", "ST7796 + touch"] },
   { id: "esp32", x: 250, y: 112, w: 190, h: 160, tone: "mcu", title: "ESP32 kiosk", lines: ["ESP32-3248S035", "screens · QRIS · timers", "decides what runs"] },
-  { id: "ctrl", x: 620, y: 112, w: 190, h: 160, tone: "mcu", title: "Relay controller", lines: ["Arduino Pro Mini", "3.3 V · 8 MHz", "switches the relays", "enforces safety"] },
+  { id: "ctrl", x: 620, y: 112, w: 190, h: 160, tone: "mcu", title: "Relay controller", lines: ["Arduino Pro Mini", "8 or 16 MHz", "switches the relays", "enforces safety"] },
   { id: "wash", x: 890, y: 52, w: 154, h: 96, tone: "io", title: "Wash relays", lines: ["relays 1 – 2", "A0 · A1"] },
   { id: "dry", x: 890, y: 236, w: 154, h: 96, tone: "io", title: "Dry relays", lines: ["relays 3 – 4", "D7 · D6"] },
   { id: "cloud", x: 190, y: 8, w: 170, h: 62, tone: "net", title: "Backend API", lines: ["Machine API · planned"], planned: true },
@@ -117,7 +117,7 @@ export function DevicePanel({ token, releases, onReleased, onUnauthorized, onOpe
           <p className="muted small">A 3-wire serial line (TX, RX, GND) carrying one small JSON message per line, each ending in a checksum, so a noisy wire can never switch a relay by accident.</p>
           <Facts rows={[
             ["Wires", <><code>GPIO1</code> → <code>D0 (RXI)</code>, <code>GPIO3</code> ← <code>D1 (TXO)</code>, GND ↔ GND</>],
-            ["Speed", "57600 baud, 8N1, 3.3 V logic (the 8 MHz Pro Mini cannot make 115200 accurately)"],
+            ["Speed", "57600 baud, 8N1 (an 8 MHz Pro Mini cannot make 115200 accurately); a 5 V Pro Mini needs a divider on D1"],
             ["Message", <>one JSON object per line + <code>*CRC16</code>; bad checksums are ignored</>],
             ["Shared with USB", "GPIO1/3 are also the ESP32's USB console: unplug the Pro Mini TX wire (D1) while flashing the ESP32 over USB, and the ESP32 TX wire while uploading to the Pro Mini"],
           ]} />
@@ -139,11 +139,11 @@ export function DevicePanel({ token, releases, onReleased, onUnauthorized, onOpe
           <h2>Relay controller · Arduino Pro Mini</h2>
           <p className="muted small">A small, separate board that switches the 4 relays safely and reads the two power meters. It obeys the ESP32 but refuses anything unsafe, and switches everything off if the ESP32 stops talking.</p>
           <Facts rows={[
-            ["Board", "Arduino Pro Mini 3.3 V / 8 MHz (ATmega328P, 32 KB flash, 2 KB RAM)"],
+            ["Board", "Arduino Pro Mini, 3.3 V / 8 MHz or 5 V / 16 MHz (ATmega328P, 32 KB flash, 2 KB RAM)"],
             ["Relays", "4 outputs: 1–2 wash machine, 3–4 dryer"],
             ["Power meters", <>two PZEM-014/016 over RS485: <code>D8</code> RX, <code>D9</code> TX</>],
             ["Serial", <><code>D1</code> TX, <code>D0</code> RX (hardware UART)</>],
-            ["Programming", "3.3 V FTDI adapter on the 6-pin header (Optiboot); the board has no USB port"],
+            ["Programming", "USB-serial adapter on the 6-pin header, at the board's voltage; the board has no USB port"],
           ]} />
           <h3 className="dv-h3">Safety rules it enforces</h3>
           <ol className="dv-list">

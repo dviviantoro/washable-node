@@ -67,7 +67,7 @@
           <div>
             <p class="eyebrow">Board 2</p>
             <h2 id="driver-title">Relay driver</h2>
-            <p class="sub">Arduino Pro Mini <b>3.3 V / 8 MHz</b> <span data-version="relay"></span></p>
+            <p class="sub">Arduino <b>Pro Mini</b> (ATmega328P) <span data-version="relay"></span></p>
           </div>
           <svg class="emblem" viewBox="0 0 64 64" aria-hidden="true">
             <circle cx="32" cy="32" r="30"/>
@@ -76,14 +76,31 @@
           </svg>
         </header>
 
+        <fieldset class="setup" id="setup">
+          <legend>Your board</legend>
+          <div class="choice" role="radiogroup" aria-labelledby="mhz-label">
+            <span id="mhz-label">Frequency</span>
+            <label><input type="radio" name="mhz" value="8"><span>8 MHz</span></label>
+            <label><input type="radio" name="mhz" value="16"><span>16 MHz</span></label>
+          </div>
+          <div class="choice" role="radiogroup" aria-labelledby="volt-label">
+            <span id="volt-label">Voltage</span>
+            <label><input type="radio" name="volt" value="3.3"><span>3.3 V</span></label>
+            <label><input type="radio" name="volt" value="5"><span>5 V</span></label>
+          </div>
+          <p class="hint">The crystal on the board is marked 8 or 16. The voltage is usually printed on the back.</p>
+        </fieldset>
+        <p class="alert warn" id="note-fast" hidden><b>Above the chip's rating.</b> At 3.3 V the ATmega328P is rated to about 13 MHz. It runs on the bench, but don't rely on it in a machine.</p>
+        <p class="alert warn" id="note-5v" hidden><b>5 V board: protect the kiosk.</b> The ESP32 cannot take 5 V. Put 1 kΩ between <b>TXO</b> and the kiosk's RX, and 2 kΩ from the kiosk's RX to GND.</p>
+
         <ol class="steps">
           <li>Switch off the 5 V supply and unplug the kiosk's wire from <b>RXI (D0)</b>.</li>
-          <li>Connect a <b>3.3 V</b> USB-serial adapter to the 6-pin header:
+          <li>Connect a USB-serial adapter <b id="adapter-volt">at your board's voltage</b> to the 6-pin header:
             <table class="pins">
               <thead><tr><th scope="col">Adapter</th><th scope="col">Pro Mini</th></tr></thead>
               <tbody>
                 <tr><td>GND</td><td>GND</td></tr>
-                <tr><td>3V3</td><td>VCC</td></tr>
+                <tr><td id="adapter-pin">3V3 or 5V</td><td>VCC</td></tr>
                 <tr><td>TXD</td><td>RXI</td></tr>
                 <tr><td>RXD</td><td>TXO</td></tr>
                 <tr><td>DTR</td><td>DTR (or GRN)</td></tr>
@@ -120,7 +137,7 @@
           <ul class="needs">
             <li>Flash the driver first, and power the relay board.</li>
             <li>Same adapter wires as above, kiosk wire still off <b>RXI</b>.</li>
-            <li>If the 5 V supply already powers the Pro Mini, leave the adapter's <b>3V3</b> wire off.</li>
+            <li>If the 5 V supply already powers the Pro Mini, leave the adapter's <b>power</b> wire off.</li>
           </ul>
           <button class="go" id="test-connect" type="button" disabled>Connect tester</button>
           <div class="relays">

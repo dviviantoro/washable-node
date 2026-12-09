@@ -31,7 +31,7 @@ export class RelayTester {
           if (message?.t === 'ack' && message.id === id) hello = message;
         }
       }
-      if (!hello) throw new FlashError('The relay driver does not answer. Check that TXO and RXI are crossed, GND is connected and the kiosk wire is off RXI.');
+      if (!hello) throw new FlashError('The relay driver does not answer. Check that TXO and RXI are crossed, GND is connected, the kiosk wire is off RXI and the board was flashed for its own frequency.');
     } catch (error) {
       await link.close();
       throw error;

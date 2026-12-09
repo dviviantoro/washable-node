@@ -1,9 +1,10 @@
 // Page logic: build info, and the relay driver card (flash and relay test). The kiosk card is ESP Web Tools' own button.
-import { parseHex, flashAvr, checkController, FlashError } from './avr-flash.js';
+import { parseHex, flashAvr, checkClock, FlashError } from './avr-flash.js';
 import { RelayTester } from './relay-tester.js';
 
 const $ = (selector) => document.querySelector(selector);
 const button = $('#flash-driver');
+const setup = $('#setup');                         // the board's frequency and voltage, chosen before flashing
 const connectButton = $('#test-connect');
 const offButton = $('#test-off');
 const relayButtons = [...document.querySelectorAll('[data-relay]')];
@@ -31,17 +32,36 @@ function log(line) {
 
 const portProblem = (error) => (error instanceof FlashError ? error.message : `Could not use the port. Close other programs that use it and try again. (${error.message})`);
 
+const chosen = (name) => Number($(`input[name=${name}]:checked`)?.value ?? 0);     // 0: not chosen yet
+
+// The frequency picks the firmware. The voltage changes only what to connect.
+function describeBoard() {
+  const mhz = chosen('mhz');
+  const volt = chosen('volt');
+  $('#adapter-volt').textContent = volt ? `set to ${volt} V` : "at your board's voltage";
+  $('#adapter-pin').textContent = { 3.3: '3V3', 5: '5V' }[volt] ?? '3V3 or 5V';
+  $('#note-fast').hidden = !(volt === 3.3 && mhz === 16);
+  $('#note-5v').hidden = volt !== 5;
+}
+
 // Flashing and testing share the adapter, so only one of them can run.
 function enable() {
   const testing = connecting || tester.connected;
-  button.disabled = busy || !supported || testing;
-  $('#flash-blocked').hidden = !testing;
+  const mhz = chosen('mhz');
+  const ready = Boolean(mhz && chosen('volt'));
+  setup.disabled = busy;
+  button.disabled = busy || !supported || testing || !ready;
+  button.textContent = ready ? `Flash relay driver · ${mhz} MHz` : 'Flash relay driver';
+  const why = testing ? 'Disconnect the tester below to flash.' : supported && !ready ? "Choose your board's frequency and voltage first." : '';
+  $('#flash-blocked').textContent = why;
+  $('#flash-blocked').hidden = !why;
   connectButton.disabled = busy || connecting || !supported;
   connectButton.textContent = tester.connected ? 'Disconnect tester' : 'Connect tester';
 }
 
 async function flash() {
   if (busy) return;
+  const mhz = chosen('mhz');
   let port;
   try { port = await navigator.serial.requestPort(); } catch { return; }      // the port dialog was closed
 
@@ -51,10 +71,10 @@ async function flash() {
   let done = 0;
   try {
     show('busy', 'Connecting to the bootloader…', 0);
-    const response = await fetch('promini/relay.hex', { cache: 'no-store' });
+    const response = await fetch(`promini/relay-${mhz}mhz.hex`, { cache: 'no-store' });
     if (!response.ok) throw new FlashError(`Could not load the firmware file (HTTP ${response.status}).`);
     const image = parseHex(await response.text());
-    log(`Relay driver ${build.relay ?? ''}.`);
+    log(`Relay driver ${build.relay ?? ''}, ${mhz} MHz build.`);
     await flashAvr(port, image, {
       log: (message) => { log(message); show('busy', message); },
       progress: (phase, at, total) => {
@@ -63,9 +83,16 @@ async function flash() {
       },
     });
     show('busy', 'Written and verified. Waiting for the driver to start…', 1);
-    const answer = await checkController(port);
-    if (answer) show('done', `Done. The driver answers: firmware ${answer.fw}, ${answer.relays} relays.`, 1);
-    else show('warn', 'Written and verified, but the driver does not answer. Is this a 3.3 V / 8 MHz Pro Mini?', 1);
+    const check = await checkClock(port, mhz);
+    if (!check.answer) {
+      show('warn', 'Written and verified, but the driver does not answer. Unplug the adapter, plug it in again and flash once more.', 1);
+    } else if (check.mhz === mhz) {
+      show('done', `Done. The driver answers: firmware ${check.answer.fw}, ${check.answer.relays} relays.`, 1);
+    } else {
+      $(`input[name=mhz][value="${check.mhz}"]`).checked = true;
+      describeBoard();
+      show('warn', `This board runs at ${check.mhz} MHz, not ${mhz} MHz. The setting above is now ${check.mhz} MHz: press Flash again.`, 1);
+    }
   } catch (error) {
     show('error', portProblem(error), done);
   } finally {
@@ -143,6 +170,7 @@ relayButtons.forEach((relay) => relay.addEventListener('click', () => {
 }));
 
 button.addEventListener('click', flash);
+setup.addEventListener('change', () => { describeBoard(); enable(); });
 window.addEventListener('beforeunload', (event) => { if (busy) event.preventDefault(); });
 
 if (!supported) {
@@ -150,6 +178,7 @@ if (!supported) {
   show('idle', 'This browser cannot flash. Use Chrome or Edge on a computer.');
   say('This browser cannot reach the adapter.');
 }
+describeBoard();                                   // a reload can keep the choices
 enable();
 
 fetch('build.json', { cache: 'no-store' })
